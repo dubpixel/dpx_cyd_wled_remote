@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "Scan" button scans on demand. On real hardware the automatic scan left the screen stuck and the
   UI crawling (issue #1).
 
+### Fixed
+- The first real tap could lock the board for good: `displayTouch()` never reset its `more` flag, so a
+  press or release queued behind other touch samples was never consumed and `loop()` spun forever.
+  Simulator, QEMU and serial taps bypass that queue, so no test saw it.
+
 ### Added
 - `[SLOW]` serial line for any `loop()` pass over 100 ms, with a per-stage breakdown.
 - `[WIFI] scan start/done/timed out` serial lines (with every access point heard), and a 15 s timeout on scans.
