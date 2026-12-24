@@ -54,6 +54,7 @@ static void pingGateway(uint32_t now) {
 }
 
 void setup() {
+  pinMode(SPEAKER_PIN, OUTPUT); digitalWrite(SPEAKER_PIN, LOW);   // first: a floating pin hums through the amp
   Serial.setRxBufferSize(512);
   Serial.begin(SERIAL_BAUD);
   delay(300);
