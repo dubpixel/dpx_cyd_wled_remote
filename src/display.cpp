@@ -221,6 +221,11 @@ static void touchTask(void *) {
 // One event per call: the newest position, but stopping at every press and release.
 bool displayTouch(int &x, int &y, bool &more) {
   static TouchEv cur = {false, 0, 0}; TouchEv e;
+  // `more` is in/out: inside, it means "this call already consumed an event". It must start false on
+  // every call. Left at the caller's previous value (true while draining), a press or release queued
+  // behind other samples was never consumed and the caller's do/while spun forever: the first tap on
+  // the keyboard locked the board (issue #1).
+  more = false;
   while (xQueuePeek(touchQ, &e, 0) == pdTRUE) {
     const bool edge = e.down != cur.down;
     if (edge && more) break;                         // `more` = we already moved this call

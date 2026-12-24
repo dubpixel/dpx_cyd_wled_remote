@@ -38,7 +38,8 @@ void Ui::begin() { enteredAt_ = lastTouch_ = plat::ms(); plat::flip(app_.set.fli
 void Ui::go(Screen s) {
   listPos_[scr_] = off_;
   scr_ = s; enteredAt_ = now_; vel_ = 0; grab_ = G_NONE; swallow_ = touching_; off_ = 0; rows_ = 0; page_ = 0;
-  if (s == WIFI) { scanning_ = true; aps_.clear(); plat::wifiScanStart(); }
+  // No automatic scan on Wi-Fi: on real hardware it left the screen stuck and the UI crawling (issue #1).
+  // The corner button scans on demand; until then the list is just the "type the name" row.
   if (s == LIGHTS) app_.search();
   if (s == CALIB) { calStep_ = 0; calWait_ = true; plat::calibration(""); }
   if (s == COLOR) syncColor();
@@ -197,7 +198,9 @@ void Ui::tick() {
   if (scr_ == WIFI && scanning_ && plat::wifiScanDone(aps_)) { scanning_ = false; invalidate(); }
   if (scr_ == SPLASH && now_ - enteredAt_ > 1900) {
     const bool fresh = app_.current.empty();
-    go(app_.ssid().empty() && plat::wifiState() != plat::WIFI_UP ? WIFI : fresh ? LIGHTS : HOME);
+    // No network saved: go straight to typing its name. Choosing from a list needs a scan, and the
+    // scan misbehaved on real hardware (issue #1); Cancel still reaches the Wi-Fi screen.
+    if (app_.ssid().empty() && plat::wifiState() != plat::WIFI_UP) openKeys(KEY_SSID, ""); else go(fresh ? LIGHTS : HOME);
     if (fresh) back_ = SPLASH;
   }
   // A fresh unit that found exactly one light has already connected to it.
@@ -363,7 +366,7 @@ void Ui::tap(int x, int y) {
     case SETTINGS: if (y < 44) { if (x < 160) go(LIGHTS); } else if (row >= 0) tapSettings(row); break;
     case SOUNDS: tapSounds(x, y); break;
     case WIFI:
-      if (y < 44) { if (x < 60 && !app_.ssid().empty()) go(SETTINGS); else if (x > 220 && !scanning_) go(WIFI); }
+      if (y < 44) { if (x < 60 && !app_.ssid().empty()) go(SETTINGS); else if (x > 220 && !scanning_) { scanning_ = true; aps_.clear(); plat::wifiScanStart(); invalidate(); tick(); } }
       else if (row >= 0 && row < (int)aps_.size()) { ssid_ = aps_[row].ssid; if (aps_[row].locked) openKeys(KEY_PASS, ""); else { app_.joinWifi(ssid_, ""); invalidate(); } }
       else if (row >= 0) openKeys(KEY_SSID, "");
       break;
@@ -721,12 +724,12 @@ void Ui::drawSounds(Gfx &g) {
 void Ui::drawWifi(Gfx &g) {
   header(g, "Choose your Wi-Fi", !app_.ssid().empty());
   if (scanning_) { empty(g, "Scanning", "This takes a few seconds"); return; }
-  g.text(FONT_S, 308, 14, "Rescan", TEXT, RIGHT);
+  g.text(FONT_S, 308, 14, "Scan", TEXT, RIGHT);
   g.setClip(Rect(0, viewY_, UI_W, viewH_));
   for (int r = 0; r < rows_; r++) {
     const int y = viewY_ + r * rowH_ - (int)off_; if (!g.visible(Rect(0, y, UI_W, rowH_))) continue;
     g.rect(PAD, y + rowH_ - 1, UI_W - 2 * PAD, 1, 0x1C1F25);
-    if (r == (int)aps_.size()) { g.text(FONT_M, PAD, y + 9, "Hidden network", DIM); continue; }
+    if (r == (int)aps_.size()) { g.text(FONT_M, PAD, y + 9, aps_.empty() ? "Type the network name" : "Hidden network", DIM); continue; }
     const plat::Ap &a = aps_[r]; const bool mine = a.ssid == app_.ssid();
     g.text(FONT_M, PAD, y + 9, a.ssid.c_str(), mine ? accent_ : TEXT, LEFT, 180);
     const plat::WifiState w = plat::wifiState();

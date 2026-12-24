@@ -29,9 +29,10 @@ seg = lambda l, i=0: l.st["seg"][i]
 @test
 def onboarding(n):
     a, b = Light("Shelf", ip(n, 2)), Light("Desk", ip(n, 3)); r = Rig(a, b); kv = tempfile.mkdtemp()
-    c = r.sim(SIM_KV=kv, SIM_MDNS=r.mdns()); c.wait(lambda s: s["screen"] == "wifi"); time.sleep(.7)
-    c.tap(100, 65); type_text(c, "nope"); c.tap(278, 216); c.wait(lambda s: s["wifi"] == 3, what="rejected password"); assert c.state()["screen"] == "wifi"
-    time.sleep(.6); c.tap(100, 65); type_text(c, "Blink-182!"); c.tap(278, 216)
+    c = r.sim(SIM_KV=kv, SIM_MDNS=r.mdns()); c.wait(lambda s: s["screen"] == "keys"); time.sleep(.3)   # fresh unit: straight to the name
+    type_text(c, "Studio 5G"); c.tap(278, 216); time.sleep(.3)
+    type_text(c, "nope"); c.tap(278, 216); c.wait(lambda s: s["wifi"] == 3, what="rejected password"); assert c.state()["screen"] == "wifi"
+    time.sleep(.6); c.tap(100, 65); type_text(c, "Studio 5G"); c.tap(278, 216); time.sleep(.3); type_text(c, "Blink-182!"); c.tap(278, 216)
     c.wait(lambda s: s["screen"] == "lights" and s["lights"] == 2, what="both lights listed"); c.tap(100, 112); s = connected(c); assert s["name"] == "Desk", s; assert s["screen"] == "home"
     c.close(); c = r.sim(SIM_KV=kv)                 # power cycle: straight back, no setup
     s = c.wait(lambda s: s["online"], 8); assert s["name"] == "Desk"; s = c.wait(lambda s: s["screen"] == "home"); c.close(); shutil.rmtree(kv); r.close()
