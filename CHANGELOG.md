@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.4.5] - 2026-12-24
+
+### Fixed
+- Calibrate touch broke touch when Flip screen was on (issue #9); entry in progress.
+
+---
+
 ## [0.4.4] - 2026-12-24
 
 ### Fixed
