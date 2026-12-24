@@ -17,7 +17,7 @@ FX = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fi
 
 class Light:
     def __init__(s, name="WLED", ip="127.0.0.1", leds=120, matrix=None, segs=1, lc=1, presets=True, flaky=0):
-        s.name, s.ip, s.leds, s.matrix, s.lc, s.flaky = name, ip, leds, matrix, lc, flaky
+        s.name, s.ip, s.leds, s.matrix, s.lc, s.flaky = name, ip, leds, matrix, lc, flaky; s.refused = 0
         s.mac = hashlib.md5(ip.encode()).hexdigest()[:12]; s.t0 = time.time()
         s.st = dict(on=True, bri=128, transition=7, ps=-1, pl=-1, nl=dict(on=False, dur=60, mode=1, tbri=0, rem=-1), udpn=dict(send=False, recv=True), lor=0, mainseg=0, seg=[])
         n = leds // segs
@@ -105,7 +105,9 @@ class Light:
                     for i in range(0, len(b), 700): c = b[i:i + 700]; w.write(f"{len(c):x}\r\n".encode() + c + b"\r\n")
                     w.write(b"0\r\n\r\n")
                 else: w.write(b)
-            if s.flaky and p.startswith("/json/") and random.random() < s.flaky: send({"error": 3}, "503 Service Unavailable")
+            # At most 5 refusals in a row: a real light isn't that unlucky, and the remote gives up after 7.
+            s.refused = s.refused + 1 if s.flaky and p.startswith("/json/") and s.refused < 5 and random.random() < s.flaky else 0
+            if s.refused: send({"error": 3}, "503 Service Unavailable")
             elif m == "POST" and p.startswith("/json"): d = json.loads(body); s.log.append(d); s.change(d); send({"success": True})
             elif p == "/json/eff": send(FX["effects"], chunked=True)
             elif p == "/json/fxdata": send(FX["fxdata"], chunked=True)
