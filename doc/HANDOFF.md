@@ -25,7 +25,9 @@ because auto-detect could pick the radial two.
 export PLATFORMIO_WORKSPACE_DIR="$HOME/.cache/dpx_cyd_wled_remote_pio"
 ~/.platformio/penv/bin/pio device list
 ~/.platformio/penv/bin/pio run -e cyd_st7789 -t upload --upload-port /dev/cu.usbserial-10
-~/.platformio/penv/bin/python tools/cyd.py --port /dev/cu.usbserial-10 state shot:/tmp/cyd.png
+# cyd.py needs pyserial and Pillow; keep its venv out of the repo
+python3 -m venv ~/.cache/dpx_cyd_venv && ~/.cache/dpx_cyd_venv/bin/pip install pyserial pillow
+~/.cache/dpx_cyd_venv/bin/python tools/cyd.py --port /dev/cu.usbserial-10 state shot:/tmp/cyd.png
 ```
 
 Flash only when the user asks for it in that message. A normal upload keeps saved settings;
