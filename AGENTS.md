@@ -15,6 +15,7 @@ This document provides operational directives for AI coding assistants (GitHub C
 **Version File:** `VERSION` (injected as `FW_VERSION_STR` by `tools/version.py`)
 **Build system:** PlatformIO, from the project root.
 **Status:** passes its simulator and QEMU tests. Never run on real hardware yet.
+**Fresh session:** read `doc/HANDOFF.md` for the bench setup, the hardware checklist and open items.
 
 ### Hardware Target
 
@@ -58,7 +59,8 @@ lib/core/src/
   net         non-blocking HTTP + WebSocket + UDP on BSD sockets, single threaded
   app         discovery, connection, asset loading, settings
   ui          every screen; draws into whatever strip it is given
-  console     serial protocol: state, shot, tap, drag, wifi, light, help
+  sound       note tables, tune timing and fart synth for the hidden sound page
+  console     serial protocol: state, shot, tap, drag, wifi, light, sound, help
   platform.h  the only door to hardware: clock, NVS, Wi-Fi, mDNS, LEDs, touch
 src/          ESP32 side: loop, display push, touch task, platform_esp32, health
 sim/          desktop side of platform.h, plus the `panel` command
@@ -85,6 +87,10 @@ tools/        cyd.py (drive a board or the sim), qemu_boot.py, package.py, bake_
   not reboot the remote.
 - **Never buffer a whole WLED response.** Presets and effect data can be larger than the
   biggest free heap block.
+- **The sound page is an easter egg** (three quick taps on Settings > Version). Keep it small.
+  Sounds come from `dpx_cyd_spkrtestr`, where the owner tunes them by ear: change them there first.
+- **`soundTask` owns the speaker.** It runs on core 0 so tunes keep time while `loop()` repaints.
+  Go through `plat::sound()` / `plat::click()`; never touch GPIO 26 or its LEDC channel directly.
 - `shot` re-renders from state. It cannot show a wrong display driver.
 
 ### Common Operations
