@@ -13,7 +13,7 @@ void Console::state() {
     m.st.nseg, m.allSelected() && m.st.nseg > 1 ? -1 : s.id, s.col[0][0], s.col[0][1], s.col[0][2], s.col[0][3], m.st.nl ? "true" : "false",
     m.effects.size(), m.palettes.size(), (int)m.presets.size(), (int)m.palKind.size(), (int)app_.devices.size(), m.info.leds, (unsigned)m.liveSeq, (unsigned)app_.assetsPending());
   put(std::string("STATE {") + b + ",\"host\":\"" + esc(app_.current.c_str()) + "\",\"name\":\"" + esc(app_.currentName()) + "\",\"effect\":\"" + esc(m.effects[s.fx]) +
-      "\",\"toast\":\"" + esc(app_.toast.c_str()) + "\"" + extra_ + "}\n");
+      "\",\"toast\":\"" + esc(app_.toast.c_str()) + "\",\"sound\":\"" + soundName(plat::soundPlaying()) + "\"" + extra_ + "}\n");
 }
 
 void Console::shot() {
@@ -37,11 +37,12 @@ void Console::shot() {
 bool Console::line(const std::string &l) {
   if (l == "state") { state(); return true; }
   if (l == "shot") { shot(); return true; }
-  if (l == "help") { put("state | shot | tap X Y | drag X1 Y1 X2 Y2 MS | wifi SSID<tab>PASS | light IP | s (health)\n"); return true; }
+  if (l == "help") { put("state | shot | tap X Y | drag X1 Y1 X2 Y2 MS | wifi SSID<tab>PASS | light IP | sound NAME | s (health)\n"); return true; }
   int a, b, c, d, e;
   if (sscanf(l.c_str(), "tap %d %d", &a, &b) == 2) { kind_ = 1; a_[0] = a_[2] = a; a_[1] = a_[3] = b; ms_ = 80; t0_ = plat::ms(); seen_ = false; put("OK\n"); return true; }
   if (sscanf(l.c_str(), "drag %d %d %d %d %d", &a, &b, &c, &d, &e) == 5) { kind_ = 2; a_[0] = a; a_[1] = b; a_[2] = c; a_[3] = d; ms_ = e > 20 ? e : 20; t0_ = plat::ms(); seen_ = false; put("OK\n"); return true; }
   if (!l.compare(0, 5, "wifi ")) { size_t t = l.find('\t'); app_.joinWifi(l.substr(5, t == std::string::npos ? t : t - 5), t == std::string::npos ? "" : l.substr(t + 1)); put("OK\n"); return true; }
+  if (!l.compare(0, 6, "sound ")) { plat::sound(soundByName(l.c_str() + 6)); put("OK\n"); return true; }
   if (!l.compare(0, 6, "light ")) { app_.addManual(l.substr(6)); put("OK\n"); return true; }
   return false;
 }

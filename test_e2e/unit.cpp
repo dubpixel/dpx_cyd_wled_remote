@@ -12,7 +12,7 @@
 #include <stdarg.h>
 namespace plat { uint32_t ms() { return 1; } void log(const char *, ...) {} std::string kvGet(const char *) { return ""; } void kvSet(const char *, const std::string &) {}
 WifiState wifiState() { return WIFI_OFF; } void wifiJoin(const std::string &, const std::string &) {} void wifiScanStart() {} bool wifiScanDone(std::vector<Ap> &) { return false; }
-std::string localIp() { return ""; } void mdnsStart() {} bool mdnsPoll(std::vector<Found> &) { return false; } void backlight(int) {} void rearLed(uint32_t) {} void click(bool) {}
+std::string localIp() { return ""; } void mdnsStart() {} bool mdnsPoll(std::vector<Found> &) { return false; } void backlight(int) {} void rearLed(uint32_t) {} void click(bool) {} void sound(SoundId) {} SoundId soundPlaying() { return SND_NONE; } void soundVolume(int) {}
 int ambient() { return -1; } void flip(bool) {} void calibration(const std::string &) {} bool rawTouch(int &, int &) { return false; } void screenTest() {} void restart() {} }
 
 static int fails = 0, checks = 0;
@@ -111,4 +111,14 @@ static void drawing() {
   for (int i = 0; i < 360; i++) { float h, s, v; toHsv(hsv(i / 360.f, .7f, .9f), h, s, v); float d = fabsf(h - i / 360.f); if (d > .5f) d = 1 - d; if (d > .01f) { CHECK(!"hue round trip"); break; } }
 }
 
-int main() { json(); commands(); holds(); assets(); live(); drawing(); printf("%d checks, %d failed\n", checks, fails); return fails != 0; }
+static void sounds() {
+  CHECK(soundMs(SND_ON) == 1725); CHECK(soundMs(SND_OFF) == 1680); CHECK(soundMs(SND_SELECT) == 640); CHECK(soundMs(SND_FORELLE) == 158 * 150 + 300 + 1680);
+  for (int id = 1; id < SND_COUNT; id++) CHECK(soundByName(soundName((SoundId)id)) == id); CHECK(soundByName("stop") == SND_NONE);
+  // Across the millis() rollover, polled every ms and then with a badly late caller: same length.
+  for (int step = 1; step <= 47; step += 46) { SoundPlayer p; const uint32_t t0 = 0xFFFFF000u; uint32_t t = 0; int notes = 0; uint16_t was = 0; p.start(SND_FORELLE, t0);
+    while (p.playing() && t < 60000) { uint16_t h = p.at(t0 + t); notes += h && !was; was = h; t += step; } CHECK(t >= 25680 && t <= 25680u + 2 * step); if (step == 1) CHECK(notes == 79 - 4 + 6); }
+  SoundPlayer p; p.start(SND_SELECT, 0); CHECK(p.at(0) == 1760 && p.at(59) == 1760 && p.at(60) == 0 && p.at(90) == 1976 && p.at(190) == 2637 && p.at(609) == 2637 && p.at(610) == 0 && p.playing()); p.at(640); CHECK(!p.playing());
+  for (uint32_t s = 0; s < 40; s++) { Fart f(s * 7919); uint8_t v; int n = 0, lo = 255, hi = 0; while (n < 20000 && f.next(v, 3)) { n++; if (v < lo) lo = v; if (v > hi) hi = v; } if (n < 7199 || n > 12801 || lo > 90 || hi < 200) { CHECK(!"fart out of character"); break; } }
+}
+
+int main() { sounds(); json(); commands(); holds(); assets(); live(); drawing(); printf("%d checks, %d failed\n", checks, fails); return fails != 0; }

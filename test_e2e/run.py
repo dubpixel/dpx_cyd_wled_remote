@@ -118,6 +118,19 @@ def calibration(n):
     for x, y in ((24, 24), (296, 24), (24, 216), (296, 216)): c.drag(x, y, x, y, 200, .1)
     c.wait(lambda s: s["screen"] == "settings", 3); v = list(map(int, open(kv + "/cal").read().split(","))); assert all(abs(a - b) < 15 for a, b in zip(v, (3600, 400, 600, 3240))), v; c.close(); r.close()
 
+def open_sounds(c):
+    c.tap(40, 18); c.tap(290, 18); c.drag(100, 200, 100, 60, 200, 1); [c.tap(100, 218, .05) for _ in range(3)]; time.sleep(.2); assert c.state()["screen"] == "sounds", c.state()["screen"]
+
+@test
+def sound_page(n):
+    kv = tempfile.mkdtemp(); l = Light("Shelf", ip(n, 2)); r = Rig(l); c = r.sim(SIM_WIFI="up", SIM_KV=kv, SIM_MDNS=r.mdns()); c.wait(lambda s: s["screen"] == "home" and s["online"], 12); time.sleep(1); open_sounds(c)
+    for x, y, name, dur in ((80, 76, "on", 1.7), (240, 76, "off", 1.7), (80, 138, "select", .6), (240, 138, "fart", 1.2)):
+        t = time.time(); c.tap(x, y, 0); assert c.state()["sound"] == name, name; c.wait(lambda s: s["sound"] == "none", 4); assert abs(time.time() - t - dur) < .4, (name, time.time() - t)
+    c.tap(160, 200); assert c.state()["sound"] == "forelle"; c.tap(80, 76); assert c.state()["sound"] == "on", "one replaces the other"; c.tap(80, 76); assert c.state()["sound"] == "none", "tap again stops"
+    c.tap(160, 200); c.tap(290, 18); assert open(kv + "/vol").read() == "0", "volume wraps and is saved"; assert c.state()["sound"] == "forelle"
+    c.tap(20, 18); c.tap(20, 18); c.tap(20, 18); assert c.state()["screen"] == "home"; c.tap(36, 167); light_sees(lambda: not l.st["on"], "lights still work"); assert c.state()["sound"] == "forelle", "plays on in the background"; c.cmd("sound stop"); c.expect("OK"); assert c.state()["sound"] == "none"
+    c.close(); shutil.rmtree(kv); r.close()
+
 @test
 def matrix_lights(n):
     l, r, c = one(n, leds=256, matrix=(32, 8)); im = c.shot(); assert sum(1 for x in range(320) if im.getpixel((x, 60)) != im.getpixel((x, 59))) > 20, "no pixel grid drawn"; c.close(); r.close()
@@ -134,7 +147,7 @@ def nothing_stale_on_glass(n):
         raise AssertionError(f"{where}: {p} stale pixels")
     for i, t in enumerate(("home", "color", "effects", "palettes", "presets")): tab(c, i); same(t)
     tab(c, 2); c.drag(80, 180, 80, 60, 150, 1); same("scrolled effects"); tab(c, 0); c.drag(100, 166, 290, 166, 300); same("home after drag"); c.tap(294, 18); time.sleep(3); same("after toast"); c.tap(36, 167); same("off")
-    c.tap(40, 18); time.sleep(1.5); same("lights"); c.tap(290, 18); same("settings"); c.close(); r.close()
+    c.tap(40, 18); time.sleep(1.5); same("lights"); c.tap(290, 18); same("settings"); c.tap(20, 18); c.tap(20, 18); open_sounds(c); same("sounds"); c.tap(80, 138); c.wait(lambda s: s["sound"] == "none"); same("sounds after playing"); c.close(); r.close()
 
 @test
 def monkey(n):

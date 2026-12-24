@@ -51,7 +51,12 @@ bool mdnsPoll(std::vector<Found> &o) {
     size_t a = l.find(','), b = l.find(',', a + 1); Found f = {l.substr(0, a), l.substr(a + 1, b - a - 1), l.substr(b + 1), 80}; o.push_back(f); }
   return false;
 }
-void backlight(int) {} void rearLed(uint32_t) {} void click(bool) {} int ambient() { return -1; } void flip(bool) {} void calibration(const std::string &) {}
+void backlight(int) {} void rearLed(uint32_t) {} void click(bool) {}
+static SoundPlayer player; static uint32_t fartEnd;
+void sound(SoundId id) { fartEnd = 0; player.stop(); if (id == SND_FART) fartEnd = ms() + 1200; else if (id) player.start(id, ms()); }
+SoundId soundPlaying() { if (fartEnd && ms() < fartEnd) return SND_FART; player.at(ms()); return player.playing(); }
+void soundVolume(int) {}
+ int ambient() { return -1; } void flip(bool) {} void calibration(const std::string &) {}
 bool rawTouch(int &x, int &y) { x = 3600 - rawX * 10; y = 600 + rawY * 11; return rawDown; }   // mirrored X, like some panels void screenTest() {} void restart() { exit(0); }
 void screenTest() {}                              // quadrant test: only means something on glass
 }

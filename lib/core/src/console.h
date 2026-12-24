@@ -13,6 +13,7 @@
 //   tap X Y                    press and release
 //   drag X1 Y1 X2 Y2 MS        slide
 //   wifi SSID<tab>PASSWORD     join a network      light IP    connect to a light
+//   sound on|off|select|fart|forelle|stop
 //   help
 // ================================================================================
 #pragma once

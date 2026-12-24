@@ -11,6 +11,7 @@
 #include <stdint.h>
 #include <string>
 #include <vector>
+#include "sound.h"
 
 namespace plat {
 uint32_t ms();
@@ -35,7 +36,10 @@ bool mdnsPoll(std::vector<Found> &out);
 
 void backlight(int v);                             // 0..255
 void rearLed(uint32_t rgb);                        // 0 = off
-void click(bool strong);
+void click(bool strong);                           // skipped while a sound plays
+void sound(SoundId id);                            // plays in the background; SND_NONE stops
+SoundId soundPlaying();
+void soundVolume(int v);                           // 0..3
 int  ambient();                                    // 0 dark .. 255 bright, -1 unknown
 void flip(bool flipped);                           // USB on the other side
 void calibration(const std::string &v);            // "" = defaults

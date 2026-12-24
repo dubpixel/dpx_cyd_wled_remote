@@ -21,7 +21,7 @@ static const int UI_W = 320, UI_H = 240;
 
 class Ui {
  public:
-  enum Screen { SPLASH, WIFI, KEYS, LIGHTS, SETTINGS, CALIB, HOME, COLOR, EFFECTS, PALETTES, PRESETS, AMBIENT };
+  enum Screen { SPLASH, WIFI, KEYS, LIGHTS, SETTINGS, CALIB, SOUNDS, HOME, COLOR, EFFECTS, PALETTES, PRESETS, AMBIENT };
   static const int STRIP_PX = UI_W * 24;           // size of the caller's buffer, in pixels
 
   explicit Ui(App &a);
@@ -72,12 +72,13 @@ class Ui {
   void keyPress(int code);
 
   std::vector<plat::Ap> aps_; bool scanning_;
+  int eggs_, vol_, sndSeen_; uint32_t eggAt_, sndAt_;    // the sound page is hidden behind Settings > Version
   int calStep_; int calRaw_[4][2]; bool calWait_;
   uint32_t stateSeen_, assetSeen_, devSeen_; bool onlineSeen_; std::string toastSeen_; int wifiSeen_; bool asleep_;
 
   void drawSplash(Gfx &g); void drawWifi(Gfx &g); void drawKeys(Gfx &g); void drawLights(Gfx &g); void drawSettings(Gfx &g);
   void drawCalib(Gfx &g); void drawHome(Gfx &g); void drawColor(Gfx &g); void drawEffects(Gfx &g); void drawPalettes(Gfx &g);
-  void drawPresets(Gfx &g); void drawAmbient(Gfx &g); void drawNav(Gfx &g); void drawToast(Gfx &g);
+  void drawPresets(Gfx &g); void drawAmbient(Gfx &g); void drawSounds(Gfx &g); void tapSounds(int x, int y); void drawNav(Gfx &g); void drawToast(Gfx &g);
   void header(Gfx &g, const char *title, bool back);
   void vslider(Gfx &g, const Rect &r, const char *label, int v, int max);
   void hslider(Gfx &g, const Rect &r, const Rgb *stops, int n, float v);

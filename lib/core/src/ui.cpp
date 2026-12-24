@@ -16,11 +16,13 @@ static const int PAD = 12;
 
 // Black or white, whichever reads on c.
 static Rgb inkOn(Rgb c) { return (c >> 16 & 255) * 3 + (c >> 8 & 255) * 6 + (c & 255) > 1180 ? BG : TEXT; }
+// Sound page buttons, by SoundId: two by two, then the song across the bottom.
+static Rect soundRect(int id) { return id == SND_FORELLE ? Rect(8, 172, 304, 60) : Rect(id % 2 == 0 ? 164 : 8, id > 2 ? 110 : 48, 148, 56); }
 static float clampf(float v, float a, float b) { return v < a ? a : v > b ? b : v; }
 static int   clampi(int v, int a, int b) { return v < a ? a : v > b ? b : v; }
 
 const char *Ui::screenName(Screen s) {
-  static const char *const N[] = {"splash", "wifi", "keys", "lights", "settings", "calib", "home", "color", "effects", "palettes", "presets", "ambient"};
+  static const char *const N[] = {"splash", "wifi", "keys", "lights", "settings", "calib", "sounds", "home", "color", "effects", "palettes", "presets", "ambient"};
   return N[s];
 }
 
@@ -28,10 +30,10 @@ Ui::Ui(App &a) : app_(a), m_(a.model), scr_(SPLASH), back_(HOME), enteredAt_(0),
   touching_(false), moved_(false), swallow_(false), sx_(0), sy_(0), tx_(0), ty_(0), downAt_(0), lastTouch_(0), lastMove_(0), grab_(G_NONE),
   off_(0), vel_(0), rowH_(40), rows_(0), viewY_(0), viewH_(1), liveSeen_(0), animAt_(0), accent_(TEXT),
   slot_(0), hue_(0), sat_(0), val_(1), page_(0), keyUse_(KEY_PASS), keyPage_(0), shift_(false), keyDown_(-1),
-  scanning_(false), calStep_(0), calWait_(false), stateSeen_(0), assetSeen_(0), devSeen_(0), onlineSeen_(false), wifiSeen_(-1), asleep_(false) {
+  scanning_(false), eggs_(0), vol_(3), sndSeen_(0), eggAt_(0), sndAt_(0), calStep_(0), calWait_(false), stateSeen_(0), assetSeen_(0), devSeen_(0), onlineSeen_(false), wifiSeen_(-1), asleep_(false) {
   memset(col_, 0, sizeof col_); memset(blur1_, 0, sizeof blur1_); memset(blur2_, 0, sizeof blur2_); memset(listPos_, 0, sizeof listPos_);
 }
-void Ui::begin() { enteredAt_ = lastTouch_ = plat::ms(); plat::flip(app_.set.flip); invalidate(); }
+void Ui::begin() { enteredAt_ = lastTouch_ = plat::ms(); plat::flip(app_.set.flip); const std::string v = plat::kvGet("vol"); if (v.size() == 1 && v[0] >= '0' && v[0] <= '3') vol_ = v[0] - '0'; plat::soundVolume(vol_); invalidate(); }
 
 void Ui::go(Screen s) {
   listPos_[scr_] = off_;
@@ -187,6 +189,10 @@ void Ui::tick() {
     if (wifiSeen_ == plat::WIFI_UP && (scr_ == WIFI || scr_ == KEYS)) { const bool fresh = app_.current.empty(); go(fresh ? LIGHTS : HOME); if (fresh) back_ = SPLASH; }
   }
   if (scr_ == LIGHTS) app_.pollDevices();
+  if (sndSeen_ != (int)plat::soundPlaying()) { sndSeen_ = plat::soundPlaying(); sndAt_ = now_; if (scr_ == SOUNDS) invalidate(); }
+  if (scr_ == SOUNDS && sndSeen_) {                 // creep the progress line along
+    static uint32_t at = 0; if (now_ - at > 100) { at = now_; dirty_ = dirty_.unite(soundRect(sndSeen_)); }
+  }
 
   if (scr_ == WIFI && scanning_ && plat::wifiScanDone(aps_)) { scanning_ = false; invalidate(); }
   if (scr_ == SPLASH && now_ - enteredAt_ > 1900) {
@@ -355,6 +361,7 @@ void Ui::tap(int x, int y) {
       else if (row >= 0) { std::string h = app_.devices[row].host; if (x > 246) app_.power(h, !app_.devices[row].on); else { if (h != app_.current) app_.select(h); go(HOME); } }
       break;
     case SETTINGS: if (y < 44) { if (x < 160) go(LIGHTS); } else if (row >= 0) tapSettings(row); break;
+    case SOUNDS: tapSounds(x, y); break;
     case WIFI:
       if (y < 44) { if (x < 60 && !app_.ssid().empty()) go(SETTINGS); else if (x > 220 && !scanning_) go(WIFI); }
       else if (row >= 0 && row < (int)aps_.size()) { ssid_ = aps_[row].ssid; if (aps_[row].locked) openKeys(KEY_PASS, ""); else { app_.joinWifi(ssid_, ""); invalidate(); } }
@@ -386,7 +393,10 @@ void Ui::tapSettings(int r) {
     case 5: s.flip = !s.flip; plat::flip(s.flip); break;
     case 6: go(CALIB); return;
     case 7: plat::screenTest(); break;
-    default: app_.say(plat::localIp().empty() ? "No network" : "IP " + plat::localIp()); return;
+    default:
+      if (now_ - eggAt_ > 900) eggs_ = 0;
+      eggAt_ = now_; if (++eggs_ >= 3) { eggs_ = 0; app_.toast.clear(); go(SOUNDS); return; }
+      app_.say(plat::localIp().empty() ? "No network" : "IP " + plat::localIp()); return;
   }
   app_.saveSettings(); invalidate();
 }
@@ -456,6 +466,7 @@ void Ui::draw(Gfx &g) {
   switch (scr_) {
     case SPLASH: drawSplash(g); break;   case WIFI: drawWifi(g); break;         case KEYS: drawKeys(g); break;
     case LIGHTS: drawLights(g); break;   case SETTINGS: drawSettings(g); break; case CALIB: drawCalib(g); break;
+    case SOUNDS: drawSounds(g); break;
     case HOME: drawHome(g); break;       case COLOR: drawColor(g); break;       case EFFECTS: drawEffects(g); break;
     case PALETTES: drawPalettes(g); break; case PRESETS: drawPresets(g); break; case AMBIENT: drawAmbient(g); break;
   }
@@ -682,6 +693,29 @@ void Ui::drawSettings(Gfx &g) {
     else g.text(FONT_S, 308, y + 12, settingValue(r).c_str(), DIM, RIGHT, r ? 110 : 200);
   }
   g.noClip();
+}
+
+// ─── Sounds (hidden: three quick taps on Settings > Version) ────────────────────
+void Ui::tapSounds(int x, int y) {
+  if (y < 44) {
+    if (x < 160) go(SETTINGS);
+    else if (x > 220) { vol_ = (vol_ + 1) & 3; plat::soundVolume(vol_); plat::kvSet("vol", std::string(1, (char)('0' + vol_))); invalidate(); }
+    return;
+  }
+  for (int id = 1; id < SND_COUNT; id++) if (soundRect(id).has(x, y)) plat::sound(plat::soundPlaying() == id ? SND_NONE : (SoundId)id);
+}
+void Ui::drawSounds(Gfx &g) {
+  static const char *const L[SND_COUNT][2] = {{"", ""}, {"On", "power on"}, {"Off", "power off"}, {"Select", "select beep"}, {"Fart", "never the same twice"}, {"Die Forelle", "the washing machine song"}};
+  header(g, "Sounds", true);
+  g.rect(254, 18, 5, 8, TEXT); for (int i = 0; i < 8; i++) g.rect(259 + i, 17 - i * 3 / 4, 1, 10 + i * 3 / 4 * 2, TEXT);
+  for (int i = 0; i < 4; i++) g.rect(276 + i * 8, 26 - i * 4, 5, 4 + i * 4, i <= vol_ ? TEXT : FAINT);
+  for (int id = 1; id < SND_COUNT; id++) {
+    const Rect r = soundRect(id); if (!g.visible(r)) continue;
+    const bool on = id == sndSeen_; const Rgb ink = on ? inkOn(accent_) : TEXT; const int cx = r.x + r.w / 2;
+    g.round(r.x, r.y, r.w, r.h, 11, on ? accent_ : PANEL_HI);
+    g.text(FONT_M, cx, r.y + 8, L[id][0], ink, CENTER); g.text(FONT_S, cx, r.y + 31, L[id][1], on ? ink : DIM, CENTER, r.w - 12);
+    const uint32_t ms = soundMs((SoundId)id); if (on && ms) g.rect(r.x + 12, r.y + r.h - 6, (int)(clampf((now_ - sndAt_) / (float)ms, 0, 1) * (r.w - 24)), 2, ink);
+  }
 }
 
 void Ui::drawWifi(Gfx &g) {

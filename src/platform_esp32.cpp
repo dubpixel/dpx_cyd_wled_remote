@@ -23,6 +23,7 @@
 #include "display.h"
 #include "health.h"
 #include "platform.h"
+#include "sound.h"
 
 // LEDC timers are shared by channel pairs: 0 backlight, 2-3-1 rear LED (all 5 kHz),
 // 4 speaker (its own timer, because tone changes the frequency).
@@ -30,7 +31,7 @@ enum { CH_BL = 0, CH_G = 1, CH_R = 2, CH_B = 3, CH_SPK = 4 };
 
 static volatile bool joinFailed = false;
 static bool joining = false, haveSsid = false;
-static uint32_t spkOff = 0, triedAt = 0;
+static uint32_t triedAt = 0;
 
 namespace plat {
 
@@ -147,12 +148,65 @@ void rearLed(uint32_t c) {
   auto g = [](int v) { return 255 - v * v / 255; };  // active LOW; squared = rough gamma
   ledcWrite(CH_R, g(c >> 16 & 255)); ledcWrite(CH_G, g(c >> 8 & 255)); ledcWrite(CH_B, g(c & 255));
 }
-static bool clickOn = false;
+
+// ─── Speaker ────────────────────────────────────────────────────────────────────
+// One task owns GPIO 26: tap clicks, jingles (PWM) and the fart (DAC) all go through
+// its queue. On its own task a tune keeps time while the main loop repaints or waits
+// on the network, and the fart, which has to feed the DAC by hand, freezes nothing.
+struct SndCmd { char what; uint8_t v; };           // 'p'lay, 'c'lick ms, 'v'olume
+static QueueHandle_t sndQ; static volatile uint8_t sndNow = SND_NONE;
+
+static void spkTone(uint16_t hz, uint8_t duty) {
+  static uint16_t tuned = 0;
+  if (hz) { if (hz != tuned) { ledcSetup(CH_SPK, hz, 8); tuned = hz; } ledcAttachPin(SPEAKER_PIN, CH_SPK); }
+  ledcWrite(CH_SPK, hz ? duty : 0);
+}
+// The amp hums on a floating or PWM'd pin: park it LOW whenever it's silent.
+static void spkOff() { ledcWrite(CH_SPK, 0); ledcDetachPin(SPEAKER_PIN); pinMode(SPEAKER_PIN, OUTPUT); digitalWrite(SPEAKER_PIN, LOW); }
+
+static void playFart(int &vol) {
+  Fart f(esp_random()); uint8_t v; SndCmd c; uint32_t next = micros(); int n = 0;
+  while (f.next(v, vol)) {
+    dacWrite(SPEAKER_PIN, v);
+    if (++n % 64 == 0 && xQueuePeek(sndQ, &c, 0) == pdTRUE) {
+      if (c.what == 'p') break;                     // stop, or something else to play
+      xQueueReceive(sndQ, &c, 0); if (c.what == 'v') vol = c.v;
+    }
+    next += 1000000 / Fart::RATE; while ((int32_t)(micros() - next) < 0) {}
+  }
+  for (int i = v; i >= 0; i -= 4) { dacWrite(SPEAKER_PIN, i); delayMicroseconds(250); }   // no click at the end
+  dacDisable(SPEAKER_PIN); spkOff();
+  vTaskDelay(2);                                    // busy-waited all along: let the idle task feed its watchdog
+}
+static void soundTask(void *) {
+  SoundPlayer p; int vol = 3; SndCmd c; uint16_t last = 0; bool sounding = false;
+  for (;;) {
+    if (xQueueReceive(sndQ, &c, sounding ? 1 : portMAX_DELAY) == pdTRUE) {
+      if (c.what == 'v') { vol = c.v; if (sounding) spkTone(last, VOL_DUTY[vol]); }
+      else if (c.what == 'c') { if (!sounding) { spkTone(2400, c.v > 4 ? 60 : 24); vTaskDelay(c.v); spkOff(); } }
+      else {
+        p.stop(); if (sounding) spkOff(); sounding = false; last = 0;
+        if (c.v == SND_FART) { playFart(vol); if (!uxQueueMessagesWaiting(sndQ)) sndNow = SND_NONE; }
+        else if (c.v) { p.start((SoundId)c.v, millis()); sounding = true; }
+      }
+    }
+    if (!sounding) continue;
+    const uint16_t hz = p.at(millis());
+    if (hz != last) spkTone(last = hz, VOL_DUTY[vol]);
+    if (!p.playing()) { spkOff(); sounding = false; if (!uxQueueMessagesWaiting(sndQ)) sndNow = SND_NONE; }
+  }
+}
+static void sndSend(char what, uint8_t v) {
+  if (!sndQ) { sndQ = xQueueCreate(8, sizeof(SndCmd)); xTaskCreatePinnedToCore(soundTask, "sound", 3072, nullptr, 2, nullptr, 0); }
+  SndCmd c = {what, v}; xQueueSend(sndQ, &c, what == 'p' ? pdMS_TO_TICKS(20) : 0);
+}
+void sound(SoundId id) { sndNow = id; sndSend('p', id); }
+SoundId soundPlaying() { return (SoundId)sndNow; }
+void soundVolume(int v) { sndSend('v', v & 3); }
 void click(bool strong) {
+  if (sndNow) return;
   const std::string s = kvGet("settings"); int a, b, c, d = 0; sscanf(s.c_str(), "%d,%d,%d,%d", &a, &b, &c, &d);
-  if (!d && !strong) return;
-  if (!clickOn) { clickOn = true; ledcSetup(CH_SPK, 2400, 8); }
-  ledcAttachPin(SPEAKER_PIN, CH_SPK); ledcWrite(CH_SPK, strong ? 60 : 24); spkOff = millis() + (strong ? 12 : 4);
+  if (d || strong) sndSend('c', strong ? 12 : 4);
 }
 int ambient() {
   // CYD LDR: higher reading = darker, and boards differ a lot, so track the range seen.
@@ -171,6 +225,4 @@ void restart() { ESP.restart(); }
 
 void platformUpdate() {
   plat::wifiKeepTrying();
-  // Speaker amp hums on a floating or PWM'd pin: hold it LOW whenever it's silent.
-  if (spkOff && (int32_t)(millis() - spkOff) >= 0) { spkOff = 0; ledcWrite(CH_SPK, 0); ledcDetachPin(SPEAKER_PIN); pinMode(SPEAKER_PIN, OUTPUT); digitalWrite(SPEAKER_PIN, LOW); }
 }
