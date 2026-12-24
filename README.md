@@ -215,7 +215,7 @@ against fake WLED lights. See `AGENTS.md` for how the pieces fit together.
 ## Roadmap
 
 - [ ] Run it on a real CYD with a real WLED light
-- [ ] Speaker test / sound playback mode, borrowed from `dpx_cyd_spkrtestr` (under discussion)
+- [x] Sound playback, borrowed from `dpx_cyd_spkrtestr`
 
 See the [open issues](https://github.com/dubpixel/dpx_cyd_wled_remote/issues) for a full list of proposed features (and known issues).
 

@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.4.0] - 2026-12-24
+
+### Added
+- Hidden sound page: tap Settings > Version three times quickly. The On, Off and Select
+  jingles, Die Forelle and the fart from `dpx_cyd_spkrtestr` v0.6.2, with 4 volume levels.
+  Sounds play in the background while you control lights. Not yet heard on hardware.
+- Console command `sound NAME`, and a `sound` field in `state`.
+
+### Fixed
+- The speaker pin is held low from the first line of `setup()`, so the amp can't hum at boot.
+- Palette previews could stay missing on a busy light: later pages now retry as often as the first.
+
+---
+
 ## [0.3.0] - 2026-12-24
 
 First version of dpx_cyd_wled_remote, built from the template. Not yet run on hardware.

@@ -235,7 +235,7 @@ reset reason at boot. A `s` serial command for a full status dump.
 | Touch IRQ | 36 | — | Input-only pin |
 | RGB LED | 4 / 16 / 17 | — | R/G/B, **active LOW** |
 | SD card CS | 5 | VSPI | Shares the display bus |
-| Speaker | 26 | DAC2 / LEDC | Onboard amp → 2-pin `SPEAK` JST |
+| Speaker | 26 | DAC2 / LEDC | Onboard amp → 2-pin `SPEAK` JST. Only `soundTask` in `platform_esp32.cpp` may touch it after boot; hold it LOW when silent |
 | LDR | 34 | ADC | Input-only |
 
 ### Expected Boot Output
