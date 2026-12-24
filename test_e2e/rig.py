@@ -11,7 +11,9 @@ class Rig:
     """Loopback gives every light its own IP on the real port 80 (needs root, or
     net.ipv4.ip_unprivileged_port_start=0)."""
     def __init__(s, *lights, beacon=False):
-        s.lights, s.loop = lights, asyncio.new_event_loop()
+        s.lights, s.loop, s.errors = lights, asyncio.new_event_loop(), []
+        # An assertion inside a fake light (say, an oversized frame) must fail the test.
+        s.loop.set_exception_handler(lambda _, c: s.errors.append(repr(c.get('exception') or c['message'])))
         for l in lights: l.peers = list(lights)
         async def boot(): s.tasks = [asyncio.create_task(l.run(80, ("127.0.0.1", 65506) if beacon else None)) for l in lights]; await asyncio.sleep(.1)
         threading.Thread(target=s.loop.run_forever, daemon=True).start()
@@ -28,6 +30,7 @@ class Rig:
             for l in s.lights: l.srv.close(); l.kill()
             for t in s.tasks: t.cancel()
         asyncio.run_coroutine_threadsafe(stop(), s.loop).result(5); time.sleep(.05); s.loop.call_soon_threadsafe(s.loop.stop)
+        assert not s.errors, s.errors
 
 ROWS = (("qwertyuiop", "asdfghjkl", "zxcvbnm"), ("1234567890", "-/:;()$&@", ".,?!'\"#"))
 def type_text(c, text):

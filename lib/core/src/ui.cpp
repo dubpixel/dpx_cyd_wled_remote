@@ -208,12 +208,14 @@ void Ui::tick() {
         float l = (calRaw_[0][0] + calRaw_[2][0]) / 2.f, r = (calRaw_[1][0] + calRaw_[3][0]) / 2.f;
         float u = (calRaw_[0][1] + calRaw_[1][1]) / 2.f, d = (calRaw_[2][1] + calRaw_[3][1]) / 2.f;
         float px = (r - l) / (UI_W - 48), py = (d - u) / (UI_H - 48);
-        if (fabsf(px) < 4 || fabsf(py) < 5) { app_.say("That didn't line up. Try again."); go(SETTINGS); }
+        if (fabsf(px) < 4 || fabsf(py) < 5) { app_.say("That didn't line up. Try again."); plat::calibration(plat::kvGet("cal")); go(SETTINGS); }
         else { char b[48]; snprintf(b, sizeof b, "%d,%d,%d,%d", (int)(l - 24 * px), (int)(r + 24 * px), (int)(u - 24 * py), (int)(d + 24 * py));
                plat::kvSet("cal", b); plat::calibration(b); app_.say("Touch calibrated"); go(SETTINGS); }
       }
     } else n = 0;
-    lastTouch_ = now_;
+    // Opened by accident, or the digitiser is dead: back out with the old calibration.
+    if (t) lastTouch_ = now_;
+    if (scr_ == CALIB && now_ - lastTouch_ > 15000) { plat::calibration(plat::kvGet("cal")); go(SETTINGS); }
   }
 
   if (tabs() && !touching_ && app_.set.sleepS && now_ - lastTouch_ > app_.set.sleepS * 1000u && app_.online()) { back_ = scr_; go(AMBIENT); }
@@ -255,7 +257,7 @@ void Ui::press(int x, int y) {
   if (scr_ == AMBIENT) { go(back_); return; }       // first touch only wakes
   if (scr_ == SPLASH) return;
   grab_ = G_NONE;
-  const bool stopped = vel_ != 0; vel_ = 0;
+  const bool stopped = fabsf(vel_) > .12f; vel_ = 0;   // creeping to a halt looks stopped: that tap is a tap
   const bool on = app_.online();
   if (scr_ == HOME && on) {
     if (Rect(R_BRI.x - 6, R_BRI.y - 4, R_BRI.w + 14, R_BRI.h + 8).has(x, y)) { grab_ = G_BRI; drag(x, y); }
@@ -584,8 +586,7 @@ void Ui::drawColor(Gfx &g) {
     const int x = 196 + i * 40; Rgb c = s.rgbOf(i); if (!c && s.col[i][3]) c = mix(0, 0xFFE2B8, s.col[i][3]);
     if (i == slot_) g.round(x - 3, 9, 40, 42, 11, TEXT);
     g.round(x - 1, 11, 36, 38, 9, BG); g.round(x, 12, 34, 36, 8, c ? c : PANEL);
-    float h, sa, v; toHsv(c, h, sa, v); const int lum = ((c >> 16 & 255) * 3 + (c >> 8 & 255) * 6 + (c & 255)) / 10;
-    g.text(FONT_S, x + 17, 21, N[i], lum > 110 ? BG : DIM, CENTER);
+    g.text(FONT_S, x + 17, 21, N[i], c ? inkOn(c) : DIM, CENTER);
   }
   Rgb vs[2] = {0x101114, hsv(hue_, sat_, 1)};
   g.text(FONT_S, 196, 58, "Level", DIM); hslider(g, Rect(196, 77, 114, 18), vs, 2, val_);

@@ -4,14 +4,12 @@ This document provides operational directives for AI coding assistants working o
 
 ---
 
-## PROJECT: CYD PlatformIO Starter Template
+## PROJECT: dpx_cyd_wled_remote
 
-**Purpose:** A production-ready, fully-commented starter template for the Sunton ESP32-2432S028
-"Cheap Yellow Display" (CYD). Pre-solves every known display, touch, and build gotcha so new
-projects build clean on the first try. Fork this, add your application logic.
-
-**Version File:** `VERSION` (root directory)
-**Build system:** PlatformIO — run from the project root (same directory as `platformio.ini`).
+**Purpose:** Touch remote for WLED lights on a CYD. Started from DPX_CYD_FRM_TEMPLATE @ 5d8e772.
+**Version File:** `VERSION` (injected as `FW_VERSION_STR` by `tools/version.py`)
+**Build system:** PlatformIO, from the project root.
+**Status:** passes its simulator and QEMU tests. Never run on real hardware yet.
 
 ### Hardware Target
 
@@ -40,50 +38,60 @@ backlight pin. Pick the right PlatformIO environment before flashing:
 **Don't know which you have?** Flash `cyd_st7789` and run the boot diagnostic (four quadrants).
 Clean edges = right driver. Corruption band on right/bottom = swap to `cyd_ili9341`.
 
-### Project Structure
+A fifth env, `qemu`, is the st7789 build with the radio compiled out (`-DNO_RADIO`). Never flash it.
+
+### Architecture
+
+Everything that isn't hardware lives in `lib/core` and has no Arduino dependency. The same
+files build for the ESP32 and for the desktop simulator, so the tests exercise shipping code.
 
 ```
-platformio.ini      Build config + all four variant environments
-VERSION             Semantic version (single line, e.g. "0.1.0")
-include/
-  config.h          All GPIO pins and dimension constants
-  display.h         Public API for display + touch (fully doc-commented)
-  health.h          Heartbeat, heap reserve, network watchdog, deep reset
-src/
-  main.cpp          setup() / loop() — thin orchestrator, nothing else
-  display.cpp       TFT_eSPI + XPT2046 implementation
-  health.cpp        Runtime health (ported from DPX_CYD_TEMP 1.7.2-1.7.4)
-  spiffs.c          TFT_eSPI 2.5.33 linker stub (DO NOT DELETE)
-doc/
-  CHANGELOG.md      Version history
-  CYD_HARDWARE_NOTES.md  Board-level traps + onboard extras (speaker, LED, SD, LDR)
-README.md           User-facing docs and quick-start
-AGENTS.md           This file — agent directives and project context
-CLAUDE.md           Claude-specific entry point (@AGENTS.md)
+lib/core/src/
+  gfx         strip renderer: 320x24 RGB565 buffer, anti-aliased shapes and text
+  json_sax    streaming JSON parser, constant memory (never buffers a response)
+  model       WLED state; edits show at once, are held 1600 ms, and are merged (70 ms)
+  net         non-blocking HTTP + WebSocket + UDP on BSD sockets, single threaded
+  app         discovery, connection, asset loading, settings
+  ui          every screen; draws into whatever strip it is given
+  console     serial protocol: state, shot, tap, drag, wifi, light, help
+  platform.h  the only door to hardware: clock, NVS, Wi-Fi, mDNS, LEDs, touch
+src/          ESP32 side: loop, display push, touch task, platform_esp32, health
+sim/          desktop side of platform.h, plus the `panel` command
+test_e2e/     fake_wled.py (from WLED 0.15.3 source), rig.py, run.py, unit.cpp
+tools/        cyd.py (drive a board or the sim), qemu_boot.py, package.py, bake_fonts.py,
+              extract_wled_fixtures.py
 ```
+
+### Rules that keep it working
+
+- **Changing UI state means calling `invalidate()`** (or widening `dirty_`). The test
+  `nothing_stale_on_glass` compares the painted panel with a full redraw.
+- **Touch is sampled in its own task.** A full repaint blocks `loop()` long enough to miss
+  a quick tap. Presses and releases are queued and never merged.
+- **Readings at the ADC's end stops are not touches.** A dead digitiser reads all zeros,
+  which the library reports as maximum pressure, forever.
+- **The watchdog's evidence is the gateway ping, not the light.** An unplugged light must
+  not reboot the remote.
+- **Never buffer a whole WLED response.** Presets and effect data can be larger than the
+  biggest free heap block.
+- `shot` re-renders from state. It cannot show a wrong display driver.
 
 ### Common Operations
 
 ```bash
-pio run                                  # build default env (cyd_st7789)
-pio run -e cyd_ili9341                   # build specific variant
-pio run -e cyd_st7789 --target upload    # build + flash
-pio device monitor                       # serial monitor, 115200 baud
-pio run --target clean                   # clean build cache
+pio run -e cyd_st7789                    # build
+make -C sim && make -C sim test          # simulator + unit tests
+python3 test_e2e/run.py [name ...]       # end to end (Linux, root, iproute2, Pillow)
+make -C sim SAN=1 && SIM_BIN=sim/build-san/sim python3 test_e2e/run.py
+pio run -e qemu && QEMU=/path/to/qemu-system-xtensa python3 tools/qemu_boot.py out.png
+python3 tools/package.py                 # merged images in dist/ (after pio run)
+python3 tools/cyd.py --port auto state shot:now.png
 ```
-
-**Windows: build from a short path.** The ESP32 toolchain blows past Windows'
-260-char path limit when the project lives somewhere deep (a Google Drive
-folder, OneDrive, `Documents\...\...`). Errors look like missing headers or
-`No such file or directory` on files that plainly exist. Copy or clone the
-project to something like `C:\pio\myproj` and build there.
 
 **Flashing must always be run in the foreground with full raw output visible** --
 never piped through `tail`/`grep`/`head`, never backgrounded, never summarized
-instead of shown. The user watches port detection, erase, write progress, and
-verify happen in real time. Check the upload port isn't already held open by a
-leftover `pio device monitor` from an earlier session before flashing. Never
-flash without the user explicitly asking for it in that message.
+instead of shown. Check the port isn't held open by a leftover monitor or `cyd.py`.
+Never flash without the user explicitly asking for it in that message.
 
 ### Critical Gotchas — Pre-Solved in This Template
 
@@ -221,23 +229,9 @@ reset reason at boot. A `s` serial command for a full status dump.
 
 ### Expected Boot Output
 
-```
-=== BOOT START ===
-FW Version: 0.2.0
-[HEALTH] reset reason: power-on
-[HEALTH] heap ...KB maxblk ...KB
-[1/3] Display + Touch...
-[DISP] TFT init... [DISP] TFT OK
-[DISP] Backlight setup... [DISP] Backlight OK
-[DISP] Touch on own SPI (clk=25 miso=39 mosi=32 cs=33 irq=36)
-[DISP] Initialized
-  Display diagnostic running...  <-- four colour quadrants appear
-  Diagnostic OK
-[2/3] BLE...    (stub — fill in your code)
-[3/3] WiFi...   (stub — fill in your code)
-=== BOOT SUCCESS ===
-[ALIVE] up 0:00:10  heap ...KB maxblk ...KB min ...KB  wifi off   <-- every 10 s
-```
+`=== BOOT START ===` ... `=== BOOT SUCCESS ===`, then `[ALIVE]` every 10 s and `[PERF]`
+every minute. The four-quadrant display test runs on the first boot only; Settings >
+Screen test or the serial command `test` shows it again.
 
 ---
 

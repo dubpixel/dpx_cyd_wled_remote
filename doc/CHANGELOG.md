@@ -6,6 +6,28 @@ Format: [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`
 
 ---
 
+## [0.3.0] - 2026-12-24
+
+First version of dpx_cyd_wled_remote, built from the template. Not yet run on hardware.
+
+### Added
+- WLED remote: discovery, live LED view, brightness, colour, effects, palettes, presets,
+  segments, RGBW/CCT, matrix view, sleep timer, all on/off, ambient mode.
+- On-screen setup: Wi-Fi list, keyboard, touch calibration, settings.
+- Portable core in `lib/core`, desktop simulator, fake WLED, end to end and unit tests.
+- Serial console and `tools/cyd.py`: screenshot and press the board over USB.
+- `qemu` build and `tools/qemu_boot.py`: boots the firmware on an emulated ESP32.
+- `tools/package.py`: single-file images for each board variant.
+
+### Changed
+- Touch is sampled in its own task, and readings from a dead digitiser are ignored.
+- The network watchdog judges the network by pinging the gateway.
+- The boot quadrant test runs on the first boot only.
+
+---
+
+# Template history (before this project)
+
 ## [0.2.0] - 2026-12-08
 
 Field lessons from DPX_CYD_TEMP (Govee dashboard) 1.4 → 1.7.4 folded in.

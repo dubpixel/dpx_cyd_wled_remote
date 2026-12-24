@@ -20,7 +20,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-static std::map<std::string, std::string> kv; static plat::WifiState wifi = plat::WIFI_OFF; static uint32_t joinAt, scanAt; static bool good;
+static std::map<std::string, std::string> kv; static plat::WifiState wifi = plat::WIFI_OFF; static uint32_t joinAt, scanAt; static bool good, rawDown; static int rawX, rawY;
 static const char *env(const char *k) { const char *v = getenv(k); return v ? v : ""; }
 
 namespace plat {
@@ -52,7 +52,8 @@ bool mdnsPoll(std::vector<Found> &o) {
   return false;
 }
 void backlight(int) {} void rearLed(uint32_t) {} void click(bool) {} int ambient() { return -1; } void flip(bool) {} void calibration(const std::string &) {}
-bool rawTouch(int &, int &) { return false; } void screenTest() {} void restart() { exit(0); }
+bool rawTouch(int &x, int &y) { x = 3600 - rawX * 10; y = 600 + rawY * 11; return rawDown; }   // mirrored X, like some panels void screenTest() {} void restart() { exit(0); }
+void screenTest() {}                              // quadrant test: only means something on glass
 }
 
 static void out(const char *s, size_t n) { fwrite(s, 1, n, stdout); fflush(stdout); }
@@ -65,7 +66,7 @@ int main() {
     pollfd p = {0, POLLIN, 0};
     if (::poll(&p, 1, 5) > 0) { char b[512]; ssize_t n = read(0, b, sizeof b); if (n <= 0) return 0; in.append(b, n); }
     app.tick();
-    bool d = false; int x = 0, y = 0; if (con.gesture(d, x, y)) { ui.touch(d, x, y); wasDown = d; } else if (wasDown) { ui.touch(false, 0, 0); wasDown = false; }
+    bool d = false; int x = 0, y = 0; if (con.gesture(d, x, y)) { ui.touch(d, x, y); wasDown = d; rawDown = d; rawX = x; rawY = y; } else if (wasDown) { ui.touch(false, 0, 0); wasDown = false; }
     ui.tick();
     Rect r; while (ui.nextStrip(r)) { Gfx g(buf, r); ui.draw(g); for (int j = 0; j < r.h; j++) memcpy(panel + (r.y + j) * UI_W + r.x, buf + j * r.w, r.w * 2); drawn += r.w * r.h; }
     size_t e = in.find('\n');

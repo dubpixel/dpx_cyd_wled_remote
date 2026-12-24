@@ -39,8 +39,8 @@ bool Console::line(const std::string &l) {
   if (l == "shot") { shot(); return true; }
   if (l == "help") { put("state | shot | tap X Y | drag X1 Y1 X2 Y2 MS | wifi SSID<tab>PASS | light IP | s (health)\n"); return true; }
   int a, b, c, d, e;
-  if (sscanf(l.c_str(), "tap %d %d", &a, &b) == 2) { kind_ = 1; a_[0] = a_[2] = a; a_[1] = a_[3] = b; ms_ = 80; t0_ = plat::ms(); put("OK\n"); return true; }
-  if (sscanf(l.c_str(), "drag %d %d %d %d %d", &a, &b, &c, &d, &e) == 5) { kind_ = 2; a_[0] = a; a_[1] = b; a_[2] = c; a_[3] = d; ms_ = e > 20 ? e : 20; t0_ = plat::ms(); put("OK\n"); return true; }
+  if (sscanf(l.c_str(), "tap %d %d", &a, &b) == 2) { kind_ = 1; a_[0] = a_[2] = a; a_[1] = a_[3] = b; ms_ = 80; t0_ = plat::ms(); seen_ = false; put("OK\n"); return true; }
+  if (sscanf(l.c_str(), "drag %d %d %d %d %d", &a, &b, &c, &d, &e) == 5) { kind_ = 2; a_[0] = a; a_[1] = b; a_[2] = c; a_[3] = d; ms_ = e > 20 ? e : 20; t0_ = plat::ms(); seen_ = false; put("OK\n"); return true; }
   if (!l.compare(0, 5, "wifi ")) { size_t t = l.find('\t'); app_.joinWifi(l.substr(5, t == std::string::npos ? t : t - 5), t == std::string::npos ? "" : l.substr(t + 1)); put("OK\n"); return true; }
   if (!l.compare(0, 6, "light ")) { app_.addManual(l.substr(6)); put("OK\n"); return true; }
   return false;
@@ -49,9 +49,11 @@ bool Console::line(const std::string &l) {
 bool Console::gesture(bool &down, int &x, int &y) {
   if (!kind_) return false;
   uint32_t t = plat::ms() - t0_;
-  if (t >= ms_) { kind_ = 0; down = false; x = a_[2]; y = a_[3]; return true; }
+  // Slow frame? Still deliver the press before the release.
+  if (t >= ms_ && seen_) { kind_ = 0; down = false; x = a_[2]; y = a_[3]; return true; }
   // Arrive a little early and rest there: the last sample must be the destination.
+  if (t > ms_) t = ms_;
   int f = (int)(t * 1150 / ms_); if (f > 1000) f = 1000;
-  down = true; x = a_[0] + (a_[2] - a_[0]) * f / 1000; y = a_[1] + (a_[3] - a_[1]) * f / 1000;
+  seen_ = true; down = true; x = a_[0] + (a_[2] - a_[0]) * f / 1000; y = a_[1] + (a_[3] - a_[1]) * f / 1000;
   return true;
 }

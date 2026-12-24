@@ -15,5 +15,7 @@ void displayDiagnostic();                           // four quadrants, ~2 s, blo
 void displayFlip(bool usbOnOtherSide);              // rotate picture and touch 180 deg
 void displayPush(int x, int y, int w, int h, const uint16_t *px);   // native-endian 565
 void displayCalibration(const std::string &v);      // "xmin,xmax,ymin,ymax" raw, "" = defaults
-bool displayTouch(int &x, int &y);                  // debounced, in screen coordinates
+// Debounced touch in screen coordinates. Set more = false, then call until more is
+// false again: presses and releases arrive one per call, never merged or lost.
+bool displayTouch(int &x, int &y, bool &more);
 bool displayTouchRaw(int &x, int &y);               // for the calibration wizard

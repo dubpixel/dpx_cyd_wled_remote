@@ -103,9 +103,9 @@ void loop() {
   serialCommands();
   app.tick();
 
-  bool down; int x = 0, y = 0;
-  if (!console.gesture(down, x, y)) down = displayTouch(x, y);
-  ui.touch(down, x, y);
+  bool down, more = false; int x = 0, y = 0;
+  if (console.gesture(down, x, y)) ui.touch(down, x, y);
+  else do { down = displayTouch(x, y, more); ui.touch(down, x, y); } while (more);
   ui.tick();
 
   // Paint. Input is polled between strips' worth of work, not in the middle of one.

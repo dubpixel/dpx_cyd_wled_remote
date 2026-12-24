@@ -21,13 +21,13 @@
 class Console {
  public:
   typedef void (*Out)(const char *s, size_t n);
-  Console(App &a, Ui &u, Out o) : app_(a), ui_(u), out_(o), kind_(0), t0_(0), ms_(0), extra_("") {}
+  Console(App &a, Ui &u, Out o) : app_(a), ui_(u), out_(o), seen_(false), kind_(0), t0_(0), ms_(0), extra_("") {}
   bool line(const std::string &l);                 // false = not one of ours
   // While a scripted gesture runs this overrides the real digitiser.
   bool gesture(bool &down, int &x, int &y);
   void setExtra(const std::string &json) { extra_ = json; }   // e.g. ,"heap":123
  private:
-  App &app_; Ui &ui_; Out out_; int kind_, a_[4]; uint32_t t0_, ms_; std::string extra_;
+  App &app_; Ui &ui_; Out out_; bool seen_; int kind_, a_[4]; uint32_t t0_, ms_; std::string extra_;
   void put(const std::string &s) { out_(s.data(), s.size()); }
   void shot(); void state();
 };

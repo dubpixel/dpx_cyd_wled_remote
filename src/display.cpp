@@ -49,6 +49,9 @@
 // if you get flicker or torn frames -- but only after confirming the driver is right,
 // since driver-mismatch corruption looks similar and will not respond to it.
 
+static void touchTask(void *);
+struct TouchEv { bool down; int16_t x, y; };
+static QueueHandle_t touchQ;
 static TFT_eSPI tft;
 
 // Touch gets its own SPI peripheral. The display owns the global SPI object
@@ -87,6 +90,9 @@ void displayInit() {
   displayCalibration("");
   Serial.printf("[DISP] Touch on own SPI (clk=%d miso=%d mosi=%d cs=%d irq=%d)\n",
     TOUCH_SCLK, TOUCH_MISO, TOUCH_MOSI, TOUCH_CS, TOUCH_IRQ);
+
+  touchQ = xQueueCreate(24, sizeof(TouchEv));
+  xTaskCreatePinnedToCore(touchTask, "touch", 3072, nullptr, 3, nullptr, 1);
 
   Serial.println("[DISP] Initialized");
 }
@@ -159,23 +165,27 @@ void displayCalibration(const std::string &v) {
   if (sscanf(v.c_str(), "%d,%d,%d,%d", &a, &b, &c, &d) == 4 && a != b && c != d) { calX0 = a; calX1 = b; calY0 = c; calY1 = d; }
 }
 
-bool displayTouchRaw(int &x, int &y) {
+static bool readRaw(int &x, int &y) {
   if (!touch.touched()) return false;
   TS_Point p = touch.getPoint(); x = p.x; y = p.y;
-  return true;
+  // A dead or unplugged digitiser reads all zeros (or all ones), which the library
+  // turns into maximum pressure: a finger that never lifts. Glass never reads at the
+  // ADC's end stops, so anything there is not a touch. (QEMU behaves this way too.)
+  return x > 30 && x < 4065 && y > 30 && y < 4065;
 }
+
+static volatile uint32_t rawNow = 0;                // bit 31 = touched, x in 30..16, y in 15..0
 
 // Resistive panels lie at both ends of a press: the first contact and the lift-off
 // report positions tens of pixels away. So: require two consecutive samples before
 // announcing a touch, report one sample late (the lift-off sample is never seen),
 // and ride out single-sample dropouts so a drag doesn't break into taps.
-bool displayTouch(int &x, int &y) {
-  static uint32_t lastSample = 0; static int n = 0, miss = 0, px[3], py[3]; static float sx, sy; static bool down = false;
-  const uint32_t now = millis();
-  if (now - lastSample < 8) { x = (int)sx; y = (int)sy; return down; }
-  lastSample = now;
+static bool filterTouch(int &x, int &y) {
+  static int n = 0, miss = 0, px[3], py[3]; static float sx, sy; static bool down = false;
   int rx, ry;
-  if (displayTouchRaw(rx, ry)) {
+  const bool hit = readRaw(rx, ry);
+  rawNow = hit ? (uint32_t)rx << 16 | (uint32_t)ry | 0x80000000u : 0;
+  if (hit) {
     int tx = (rx - calX0) * VIEW_W / (calX1 - calX0), ty = (ry - calY0) * VIEW_H / (calY1 - calY0);
     if (flipped) { tx = VIEW_W - 1 - tx; ty = VIEW_H - 1 - ty; }
     tx = constrain(tx, 0, VIEW_W - 1); ty = constrain(ty, 0, VIEW_H - 1);
@@ -191,3 +201,35 @@ bool displayTouch(int &x, int &y) {
   x = (int)(sx + .5f); y = (int)(sy + .5f);
   return down;
 }
+
+// Sampling runs in its own task. A full repaint blocks the main loop for ~40 ms; a
+// quick tap would slip between two loops if they did the sampling. The digitiser is
+// on its own SPI bus, so this never contends with the display.
+static void touchTask(void *) {
+  bool was = false; TickType_t t = xTaskGetTickCount();
+  for (;;) {
+    int x, y; const bool d = filterTouch(x, y);
+    if (d || was) {
+      TouchEv e = {d, (int16_t)x, (int16_t)y};
+      // Never drop a transition: make room by discarding the oldest sample.
+      if (xQueueSend(touchQ, &e, 0) != pdTRUE) { TouchEv old; xQueueReceive(touchQ, &old, 0); xQueueSend(touchQ, &e, 0); }
+    }
+    was = d; vTaskDelayUntil(&t, pdMS_TO_TICKS(8));
+  }
+}
+
+// One event per call: the newest position, but stopping at every press and release.
+bool displayTouch(int &x, int &y, bool &more) {
+  static TouchEv cur = {false, 0, 0}; TouchEv e;
+  while (xQueuePeek(touchQ, &e, 0) == pdTRUE) {
+    const bool edge = e.down != cur.down;
+    if (edge && more) break;                         // `more` = we already moved this call
+    xQueueReceive(touchQ, &cur, 0); more = true;
+    if (edge) break;
+  }
+  more = uxQueueMessagesWaiting(touchQ) > 0;
+  x = cur.x; y = cur.y;
+  return cur.down;
+}
+
+bool displayTouchRaw(int &x, int &y) { const uint32_t r = rawNow; x = r >> 16 & 0x7FFF; y = r & 0xFFFF; return r >> 31; }
