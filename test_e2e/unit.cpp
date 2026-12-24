@@ -1,0 +1,114 @@
+// ================================================================================
+// TEST - Unit tests for the portable core (make -C sim test)
+// ================================================================================
+// PROJECT: dpx_cyd_wled_remote   File: test_e2e/unit.cpp
+// ================================================================================
+#include "model.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+#include "net.h"
+#include "platform.h"
+#include <stdarg.h>
+namespace plat { uint32_t ms() { return 1; } void log(const char *, ...) {} std::string kvGet(const char *) { return ""; } void kvSet(const char *, const std::string &) {}
+WifiState wifiState() { return WIFI_OFF; } void wifiJoin(const std::string &, const std::string &) {} void wifiScanStart() {} bool wifiScanDone(std::vector<Ap> &) { return false; }
+std::string localIp() { return ""; } void mdnsStart() {} bool mdnsPoll(std::vector<Found> &) { return false; } void backlight(int) {} void rearLed(uint32_t) {} void click(bool) {}
+int ambient() { return -1; } void flip(bool) {} void calibration(const std::string &) {} bool rawTouch(int &, int &) { return false; } void screenTest() {} void restart() {} }
+
+static int fails = 0, checks = 0;
+#define CHECK(c) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #c); } } while (0)
+#define EQ(a, b) do { checks++; std::string x_(a), y_(b); if (x_ != y_) { fails++; printf("FAIL %s:%d\n   got %s\n  want %s\n", __FILE__, __LINE__, x_.c_str(), y_.c_str()); } } while (0)
+
+struct Dump : JsonSax { std::string o;
+  void value(Type t, const char *s, long n) { char b[24]; for (int i = 0; i < depth(); i++) { o += '/'; if (*key(i)) o += key(i); else { snprintf(b, sizeof b, "%d", index(i)); o += b; } } o += '='; if (t == NUM) { snprintf(b, sizeof b, "%ld", n); o += b; } else o += s; o += ' '; } };
+static std::string dump(const std::string &j, bool *ok = 0) { Dump d; bool r = d.feed(j.data(), j.size()) && d.done(); if (ok) *ok = r; return d.o; }
+static bool valid(const char *j) { bool ok; dump(j, &ok); return ok; }
+
+static std::string STATE(const char *segs, const char *extra = "") {
+  return std::string("{\"state\":{\"on\":true,\"bri\":100,\"ps\":-1,\"pl\":-1,\"nl\":{\"on\":false,\"dur\":60},\"mainseg\":0,\"seg\":[") + segs + "]},\"info\":{\"name\":\"T\",\"leds\":{\"count\":30,\"lc\":1,\"seglc\":[1,1]}" + extra + "}}"; }
+static const char *S0 = "{\"id\":0,\"on\":true,\"bri\":255,\"sel\":true,\"fx\":5,\"pal\":3,\"sx\":10,\"ix\":20,\"c1\":1,\"c2\":2,\"c3\":3,\"col\":[[1,2,3],[4,5,6],[7,8,9]]}";
+static const char *S1 = "{\"id\":4,\"on\":true,\"bri\":255,\"sel\":false,\"fx\":6,\"pal\":7,\"sx\":30,\"ix\":40,\"col\":[[9,9,9],[0,0,0],[0,0,0]]}";
+static void feed(Model &m, const std::string &j, uint32_t t) { m.onMessage(j.data(), j.size(), t); }
+
+static void json() {
+  EQ(dump("{\"a\":[1,-2.5,{\"b\":null}],\"c\":true}"), "/a/0=1 /a/1=-2 /a/2/b=null /c=true ");
+  EQ(dump("[\"\\u00e9\\ud83c\\udf89\\n\\\"\\\\\"]"), "/0=\xC3\xA9\xF0\x9F\x8E\x89\n\"\\ ");
+  EQ(dump("[[],{},[[]],\"\"]"), "/3= ");
+  CHECK(valid(" [1 , 2 ] ")); CHECK(!valid("[1,]")); CHECK(!valid("{\"a\"}")); CHECK(!valid("[1")); CHECK(!valid("{,}")); CHECK(!valid("[1]x")); CHECK(!valid("[tru]")); CHECK(!valid("[\"\\x\"]"));
+  std::string deep(40, '['); CHECK(!valid(deep.c_str()));
+  // any split of the input must give the same answer
+  std::string j = STATE(S0); std::string want = dump(j);
+  for (size_t k = 1; k < j.size(); k++) { Dump d; d.feed(j.data(), k); d.feed(j.data() + k, j.size() - k); if (!d.done() || d.o != want) { CHECK(!"split"); break; } }
+  std::string big = "[\"" + std::string(5000, 'x') + "\",7]"; CHECK(valid(big.c_str()));
+  srand(7);                                         // garbage must never crash (run under ASan too)
+  for (int i = 0; i < 60000; i++) { std::string f = j; for (int k = rand() % 6; k >= 0; k--) { size_t p = rand() % f.size(); if (rand() & 1) f[p] = rand(); else f.erase(p, rand() % 9); } Model *m = i % 50 ? 0 : new Model; if (m) { feed(*m, f, 1); m->onLive((const uint8_t *)f.data(), f.size()); delete m; } else dump(f); }
+}
+
+static void commands() {
+  Model m; feed(m, STATE((std::string(S0) + "," + S1).c_str()), 1);
+  CHECK(m.haveState && m.st.nseg == 2 && m.st.seg[1].id == 4 && m.curIndex() == 0 && !m.allSelected()); CHECK(m.cur().rgbOf(0) == 0x010203); EQ(m.info.name, "T");
+  EQ(m.takeCommand(), "");
+  m.setBri(300, 10); EQ(m.takeCommand(), "{\"bri\":255}");
+  m.setBri(0, 10); EQ(m.takeCommand(), "{\"bri\":1}");
+  m.setOn(false, 10); EQ(m.takeCommand(), "{\"on\":false}");
+  m.setBri(50, 10); EQ(m.takeCommand(), "{\"on\":true,\"bri\":50}");
+  m.setFx(9, 10); EQ(m.takeCommand(), "{\"seg\":{\"fx\":9,\"fxdef\":true}}"); CHECK(m.st.seg[1].fx == 6);
+  m.setParam(0, 1, 10); m.setParam(0, 77, 11); m.setParam(4, 99, 11); m.setPal(8, 12); EQ(m.takeCommand(), "{\"seg\":{\"pal\":8,\"sx\":77,\"c3\":31}}");
+  uint8_t c[4] = {10, 20, 30, 40}; m.setColor(1, c, 10); EQ(m.takeCommand(), "{\"seg\":{\"col\":[[],[10,20,30,40],[]]}}");
+  m.setNightlight(true, 0, 10); EQ(m.takeCommand(), "{\"nl\":{\"on\":true,\"dur\":60}}");
+  // selection cycles all -> each -> all, addressing every segment by its real id
+  m.cycleSegment(20); EQ(m.takeCommand(), "{\"seg\":[{\"id\":0,\"sel\":false},{\"id\":4,\"sel\":true}]}"); CHECK(m.cur().id == 4);
+  m.cycleSegment(20); CHECK(m.allSelected()); m.setPal(1, 21); EQ(m.takeCommand(), "{\"seg\":[{\"id\":0,\"sel\":true,\"pal\":1},{\"id\":4,\"sel\":true,\"pal\":1}]}");
+  m.setBri(9, 30); m.applyPreset(12, 30); EQ(m.takeCommand(), "{\"ps\":12}"); EQ(m.takeCommand(), "");
+  // nothing selected: WLED would ignore an id-less command, so address the main segment
+  std::string n = S0; n.replace(n.find("\"sel\":true"), 10, "\"sel\":false"); Model k; feed(k, STATE(n.c_str()), 1); k.setPal(2, 5); EQ(k.takeCommand(), "{\"seg\":{\"id\":0,\"pal\":2}}");
+}
+
+static void holds() {
+  Model m; feed(m, STATE(S0), 1); m.setBri(200, 1000); m.setPal(9, 1000);
+  feed(m, STATE(S0), 1500); CHECK(m.st.bri == 200 && m.cur().pal == 9);       // stale echo can't yank the slider back
+  feed(m, STATE(S0), 1000 + Model::HOLD_MS + 1); CHECK(m.st.bri == 100 && m.cur().pal == 3);   // then truth wins
+  m.setFx(8, 5000); feed(m, STATE(S0), 5100); CHECK(m.cur().fx == 8 && m.cur().sx == 10);     // fxdef's new speed gets through
+  m.applyPreset(1, 6000); feed(m, STATE(S0), 6001); CHECK(m.cur().fx == 5);
+  std::string half = STATE(S0); feed(m, half.substr(0, half.size() / 2), 9000); CHECK(m.cur().fx == 5);   // truncated = ignored
+  feed(m, "{\"success\":true}", 9000); CHECK(m.st.bri == 100 && m.st.nseg == 1);
+  feed(m, "{\"error\":3}", 9000); CHECK(m.st.nseg == 1);
+}
+
+static void assets() {
+  Model m; const char *fx[] = {"Solid", "Zed", "alpha", "RSVD", "Plasma2D", "Beat"}, *fd[] = {"", "!,!;;!", "Rate,,Zip,,Bits;!;;1", "", "!;;;2", "!;;;1v;sx=3"};
+  for (int i = 0; i < 6; i++) { m.effects.add(fx[i]); m.fxdata.add(fd[i]); }
+  m.finishEffects(); CHECK(m.fxOrder.size() == 4 && m.fxOrder[0] == 0 && m.fxOrder[1] == 2 && m.fxOrder[2] == 5 && m.fxOrder[3] == 1);
+  m.info.mw = 8; m.finishEffects(); CHECK(m.fxOrder.size() == 5); CHECK(m.fxFlag(5) == 'a' && m.fxFlag(4) == '2');
+  char b[24]; CHECK(!m.sliderLabel(0, 0, b, 24)); CHECK(m.sliderLabel(1, 1, b, 24)); EQ(b, "Intensity"); CHECK(!m.sliderLabel(1, 2, b, 24));
+  CHECK(m.sliderLabel(2, 0, b, 24)); EQ(b, "Rate"); CHECK(!m.sliderLabel(2, 1, b, 24)); CHECK(m.sliderLabel(2, 4, b, 24)); EQ(b, "Bits");
+
+  PresetReader p; std::string j = "{\"0\":{},\"7\":{\"n\":\"Seven\",\"on\":true},\"2\":{\"playlist\":{\"ps\":[1]},\"n\":\"L\"},\"3\":{},\"4\":{\"on\":true},\"5\":{\"seg\":[{\"n\":\"inner\"}],\"n\":\"Five\"}}";
+  CHECK(p.feed(j.data(), j.size()) && p.done()); m.presetNames.swap(p.names); m.presets.swap(p.list); m.finishPresets();
+  CHECK(m.presets.size() == 4 && m.presets[0].id == 2 && m.presets[0].playlist); EQ(m.presetNames[0], "L"); EQ(m.presetNames[1], "Preset 4"); EQ(m.presetNames[2], "Five"); EQ(m.presetNames[3], "Seven"); CHECK(!m.presets[3].playlist);
+
+  PaletteReader r(&m); j = "{\"m\":8,\"p\":{\"1\":[\"r\",\"r\"],\"2\":[\"c1\"],\"3\":[[0,255,0,0],[255,0,0,255]]}}"; CHECK(r.feed(j.data(), j.size()) && r.done() && r.pages == 9);
+  CHECK(m.palKind[1] == 3 && m.palKind[2] == 2 && m.palKind[3] == 1); feed(m, STATE(S0), 1); Rgb o[16]; m.palettePreview(2, o); CHECK(o[0] == 0x010203 && o[15] == 0x010203);
+  m.palettePreview(3, o); CHECK((o[0] >> 16) == 255 && (o[15] & 255) == 255 && (o[8] >> 16) > 90 && (o[8] >> 16) < 150); m.palettePreview(200, o);
+}
+
+static void live() {
+  Model m; uint8_t a[] = {'L', 1, 255, 0, 0, 0, 255, 0}; m.onLive(a, sizeof a); CHECK(m.liveW == 2 && m.liveH == 1 && m.live[0] == 0xF800 && m.live[1] == 0x07E0);
+  uint8_t b[4 + 12] = {'L', 2, 2, 2}; m.onLive(b, sizeof b); CHECK(m.liveW == 2 && m.liveH == 2);
+  uint8_t s[4 + 6] = {'L', 2, 2, 9}; m.onLive(s, sizeof s); CHECK(m.liveW * m.liveH <= 2);    // claims more than it sent
+  std::vector<uint8_t> big(2 + 3 * 5000, 9); big[0] = 'L'; big[1] = 1; m.onLive(&big[0], big.size()); CHECK(m.liveW == Model::MAX_LIVE);
+}
+
+static void drawing() {
+  // Rendering in strips must equal rendering in one go, and never write outside.
+  static uint16_t full[320 * 240], strip[320 * 25 + 2]; struct S { static void scene(Gfx &g) { g.clear(0x102030); Rgb st[3] = {0xFF0000, 0x00FF00, 0x0000FF};
+    g.round(-5, 10, 100, 60, 12, 0xFFFFFF, 200); g.gradient(10, 90, 310, 30, 15, st, 3); g.circle(300, 200, 50, 0xFFAA00); g.ring(100, 200, 40.5f, 3, 0xFFFFFF); g.ringGap(160, 120, 20, 3, 6, 0xFFFFFF);
+    g.line(-10, -10, 330, 250, 3, 0x00FFFF); g.wheel(250, 60, 50); g.text(FONT_XL, 60, 100, "87%", 0xFFFFFF); g.text(FONT_M, 315, 230, "clip\xC3\xA9 me", 0xFFFFFF); g.text(FONT_S, 20, 20, "A long label that will not fit", 0, LEFT, 80); g.text(FONT_M, 0, 0, "", 0); } };
+  Gfx f(full, Rect(0, 0, 320, 240)); S::scene(f); bool same = true;
+  for (int y = 0; y < 240; y += 25) { int h = y + 25 > 240 ? 240 - y : 25; strip[0] = strip[320 * h + 1] = 0xBEEF; Gfx g(strip + 1, Rect(0, y, 320, h)); S::scene(g); same &= !memcmp(strip + 1, full + y * 320, 320 * h * 2) && strip[0] == 0xBEEF && strip[320 * h + 1] == 0xBEEF; }
+  CHECK(same); CHECK(textWidth(FONT_M, "\xF0\x9F\x8E\x89") == 0); CHECK(textWidth(FONT_M, "\xC3\xA9") == textWidth(FONT_M, "e"));
+  int e = f.text(FONT_S, 0, 0, "Something far too long", 0, LEFT, 60); CHECK(e <= 60);
+  for (int i = 0; i < 360; i++) { float h, s, v; toHsv(hsv(i / 360.f, .7f, .9f), h, s, v); float d = fabsf(h - i / 360.f); if (d > .5f) d = 1 - d; if (d > .01f) { CHECK(!"hue round trip"); break; } }
+}
+
+int main() { json(); commands(); holds(); assets(); live(); drawing(); printf("%d checks, %d failed\n", checks, fails); return fails != 0; }

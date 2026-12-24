@@ -62,3 +62,6 @@ fp-info-cache
 */fp-info-cache
 # kicad local profile
 *.kicad_prl
+sim/build*/
+__pycache__/
+/out/

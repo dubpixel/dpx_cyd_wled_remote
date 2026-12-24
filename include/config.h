@@ -3,7 +3,7 @@
 // ================================================================================
 // Pin definitions and constants for the Sunton ESP32-2432S028 (CYD)
 // ================================================================================
-// PROJECT: dpx-cyd-template
+// PROJECT: dpx_cyd_wled_remote
 // ================================================================================
 //
 // File:         config.h
@@ -112,7 +112,8 @@
 
 // ─── Device Configuration ────────────────────────────────────────────────────────
 #define SERIAL_BAUD     115200
-#define FW_VERSION      "0.2.0"     // keep in step with VERSION
+// Comes from the VERSION file via tools/version.py, so the two can't drift.
+#define FW_VERSION      FW_VERSION_STR
 
 // ─── Runtime health (health.cpp) ─────────────────────────────────────────────────
 // [ALIVE] heartbeat period: uptime, heap, maxblk (largest free block), min-ever.
@@ -132,17 +133,7 @@
 #define NIGHTLY_REBOOT_MIN_UP_MS     (60UL * 60 * 1000)        // never within 1 h of boot
 #define NIGHTLY_REBOOT_FALLBACK_MS   (25UL * 60 * 60 * 1000)   // no NTP: reboot at 25 h up
 
-// ─── BLE + Wi-Fi share ONE 2.4 GHz radio ─────────────────────────────────────────
-// Starting points proven on DPX_CYD_TEMP. NimBLE units are 0.625 ms.
-//   window/interval = BLE duty. Near 100% and Wi-Fi starves: web UI times out,
-//   STA drops. ~30% leaves Wi-Fi plenty and still catches 2 s advertisers.
-#define BLE_SCAN_INTERVAL_UNITS  160   // 100 ms
-#define BLE_SCAN_WINDOW_UNITS     48   //  30 ms -> 30% duty
-// While the softAP is up (phone trying to join for setup), back BLE right off
-// between scans or the join handshake never gets airtime.
-#define BLE_SCAN_INTERVAL_AP_MS  15000
-
-// MQTT keepalive. PubSubClient defaults to 15 s, which a busy loop() (BLE
-// scan, TLS work) misses often enough that the broker drops you every
-// 15-70 min. 60 s fixed it.
-#define MQTT_KEEPALIVE_S  60
+// ─── Watchdog probe ─────────────────────────────────────────────────────────────
+// A light that's unplugged must not look like a dead radio. While no light is
+// connected, the gateway is pinged this often; a reply counts as "online".
+#define GATEWAY_PING_MS 30000

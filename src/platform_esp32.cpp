@@ -1,0 +1,176 @@
+// ================================================================================
+// FIRMWARE - Platform layer (ESP32)
+// ================================================================================
+// What lib/core needs from the hardware: clock, NVS, Wi-Fi, mDNS, lights, sound
+// ================================================================================
+// PROJECT: dpx_cyd_wled_remote
+// ================================================================================
+//
+// File:         platform_esp32.cpp
+// Purpose:      Implements lib/core/src/platform.h on a CYD. The simulator's version
+//               is sim/platform section of sim/main.cpp.
+// Dependencies: Arduino-ESP32 2.x (WiFi, Preferences, mdns), display.cpp, config.h
+//
+// ================================================================================
+#include <Arduino.h>
+#include <Preferences.h>
+#include <WiFi.h>
+#include <esp_wifi.h>
+#include <mdns.h>
+#include <stdarg.h>
+#include <algorithm>
+#include "config.h"
+#include "display.h"
+#include "health.h"
+#include "platform.h"
+
+// LEDC timers are shared by channel pairs: 0 backlight, 2-3-1 rear LED (all 5 kHz),
+// 4 speaker (its own timer, because tone changes the frequency).
+enum { CH_BL = 0, CH_G = 1, CH_R = 2, CH_B = 3, CH_SPK = 4 };
+
+static volatile bool joinFailed = false;
+static bool joining = false, haveSsid = false;
+static uint32_t spkOff = 0, triedAt = 0;
+
+namespace plat {
+
+uint32_t ms() { return millis(); }
+void log(const char *f, ...) { char b[200]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); Serial.println(b); }
+
+// ─── Settings ───────────────────────────────────────────────────────────────────
+static Preferences nvs;
+static bool nvsOpen() { static bool up = nvs.begin("wledremote", false); return up; }
+std::string kvGet(const char *k) { if (!nvsOpen() || !nvs.isKey(k)) return ""; return std::string(nvs.getString(k).c_str()); }
+void kvSet(const char *k, const std::string &v) {
+  if (!nvsOpen() || (nvs.isKey(k) && kvGet(k) == v)) return;    // unchanged: spare the flash
+  if (!nvs.putString(k, v.c_str()) && !v.empty()) log("[NVS] could not save %s", k);
+}
+
+// ─── Wi-Fi ──────────────────────────────────────────────────────────────────────
+#ifndef NO_RADIO
+static void onWifi(WiFiEvent_t e, WiFiEventInfo_t i) {
+  if (e == ARDUINO_EVENT_WIFI_STA_GOT_IP) { joinFailed = false; joining = false; healthLogWifi("[WIFI] up,"); }
+  else if (e == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
+    const int r = i.wifi_sta_disconnected.reason;
+    Serial.printf("[WIFI] lost, reason %d\n", r);
+    // Handshake/auth failures while joining mean a bad password; "no AP" may just be range.
+    if (r == WIFI_REASON_AUTH_FAIL || r == WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT || r == WIFI_REASON_HANDSHAKE_TIMEOUT || r == WIFI_REASON_NO_AP_FOUND) joinFailed = true;
+  }
+}
+static void radioOn() {
+  static bool done = false; if (done) return; done = true;
+  WiFi.persistent(false);                           // we keep credentials in our own NVS keys
+  WiFi.onEvent(onWifi); WiFi.mode(WIFI_STA); WiFi.setHostname("dpx-wled-remote");
+  WiFi.setSleep(false);                             // modem sleep adds ~100 ms to every slider move
+  WiFi.setAutoReconnect(true);
+}
+WifiState wifiState() {
+  if (WiFi.status() == WL_CONNECTED) return WIFI_UP;
+  return joinFailed ? WIFI_FAILED : joining || haveSsid ? WIFI_JOINING : WIFI_OFF;
+}
+void wifiJoin(const std::string &s, const std::string &p) {
+  radioOn(); joinFailed = false; joining = true; haveSsid = !s.empty(); triedAt = millis();
+  WiFi.disconnect(false, false); WiFi.begin(s.c_str(), p.empty() ? nullptr : p.c_str());
+}
+static bool pausedJoin = false, scanning = false;
+void wifiKeepTrying() {                             // the core's auto-reconnect gives up on some reasons
+  if (!haveSsid || scanning || WiFi.status() == WL_CONNECTED || millis() - triedAt < 20000) return;
+  triedAt = millis(); Serial.println("[WIFI] retrying"); WiFi.reconnect();
+}
+void wifiScanStart() {
+  radioOn();
+  // The driver refuses to scan while it's busy (re)connecting, so stop that first.
+  if (WiFi.status() != WL_CONNECTED) { WiFi.setAutoReconnect(false); WiFi.disconnect(false, false); joining = false; pausedJoin = true; delay(50); }
+  scanning = true; WiFi.scanDelete(); WiFi.scanNetworks(true);
+}
+bool wifiScanDone(std::vector<Ap> &out) {
+  const int n = WiFi.scanComplete();
+  if (n == WIFI_SCAN_RUNNING) return false;
+  for (int i = 0; i < n; i++) {
+    Ap a = {std::string(WiFi.SSID(i).c_str()), WiFi.RSSI(i), WiFi.encryptionType(i) != WIFI_AUTH_OPEN};
+    bool dup = a.ssid.empty();
+    for (auto &o : out) if (o.ssid == a.ssid) { dup = true; if (a.rssi > o.rssi) o.rssi = a.rssi; }   // mesh: one row per name
+    if (!dup) out.push_back(a);
+  }
+  std::sort(out.begin(), out.end(), [](const Ap &a, const Ap &b) { return a.rssi > b.rssi; });
+  if (out.size() > 24) out.resize(24);
+  WiFi.scanDelete(); scanning = false;
+  if (pausedJoin) { pausedJoin = false; WiFi.setAutoReconnect(true); const std::string s = kvGet("ssid"); if (!s.empty()) wifiJoin(s, kvGet("pass")); }
+  return true;
+}
+std::string localIp() { return WiFi.status() == WL_CONNECTED ? std::string(WiFi.localIP().toString().c_str()) : ""; }
+
+// ─── mDNS ───────────────────────────────────────────────────────────────────────
+static mdns_search_once_t *query = nullptr;
+void mdnsStart() {
+  static bool up = mdns_init() == ESP_OK;
+  if (up && !query) query = mdns_query_async_new(nullptr, "_wled", "_tcp", MDNS_TYPE_PTR, 3000, 24, nullptr);
+}
+bool mdnsPoll(std::vector<Found> &out) {
+  if (!query) return false;
+  mdns_result_t *res = nullptr;
+  if (!mdns_query_async_get_results(query, 0, &res)) return true;
+  for (mdns_result_t *r = res; r; r = r->next) {
+    Found f; f.port = r->port ? r->port : 80;
+    for (mdns_ip_addr_t *a = r->addr; a; a = a->next) if (a->addr.type == ESP_IPADDR_TYPE_V4) { char b[16]; snprintf(b, sizeof b, IPSTR, IP2STR(&a->addr.u_addr.ip4)); f.ip = b; break; }
+    if (r->instance_name) f.name = r->instance_name;
+    for (size_t i = 0; i < r->txt_count; i++) if (!strcmp(r->txt[i].key, "mac") && r->txt[i].value) f.mac = r->txt[i].value;
+    if (!f.ip.empty()) out.push_back(f);
+  }
+  if (res) mdns_query_results_free(res);
+  mdns_query_async_delete(query); query = nullptr;
+  return false;
+}
+#else   // QEMU: no radio to talk to
+WifiState wifiState() { return WIFI_OFF; }
+void wifiJoin(const std::string &, const std::string &) {}
+void wifiScanStart() {}
+bool wifiScanDone(std::vector<Ap> &o) { o.push_back({"QEMU has no radio", -50, true}); return true; }
+std::string localIp() { return ""; }
+void mdnsStart() {}
+void wifiKeepTrying() {}
+bool mdnsPoll(std::vector<Found> &) { return false; }
+#endif
+
+// ─── Outputs ────────────────────────────────────────────────────────────────────
+void backlight(int v) {                             // eased, so ambient mode fades in
+  static int cur = -1; if (cur < 0) cur = 0;
+  if (cur != v) { const int d = v - cur; cur += abs(d) < 6 ? d : d / 5; displaySetBrightness(cur); }
+}
+void rearLed(uint32_t c) {
+  static bool init = false; static uint32_t last = 1;
+  if (!init) {
+    init = true; const uint8_t pins[3] = {LED_R_PIN, LED_G_PIN, LED_B_PIN}, ch[3] = {CH_R, CH_G, CH_B};
+    for (int i = 0; i < 3; i++) { ledcSetup(ch[i], 5000, 8); ledcAttachPin(pins[i], ch[i]); }
+  }
+  if (c == last) return; last = c;
+  auto g = [](int v) { return 255 - v * v / 255; };  // active LOW; squared = rough gamma
+  ledcWrite(CH_R, g(c >> 16 & 255)); ledcWrite(CH_G, g(c >> 8 & 255)); ledcWrite(CH_B, g(c & 255));
+}
+static bool clickOn = false;
+void click(bool strong) {
+  const std::string s = kvGet("settings"); int a, b, c, d = 0; sscanf(s.c_str(), "%d,%d,%d,%d", &a, &b, &c, &d);
+  if (!d && !strong) return;
+  if (!clickOn) { clickOn = true; ledcSetup(CH_SPK, 2400, 8); }
+  ledcAttachPin(SPEAKER_PIN, CH_SPK); ledcWrite(CH_SPK, strong ? 60 : 24); spkOff = millis() + (strong ? 12 : 4);
+}
+int ambient() {
+  // CYD LDR: higher reading = darker, and boards differ a lot, so track the range seen.
+  static uint32_t at = 0; static int v = -1, lo = 4095, hi = 0;
+  if (v >= 0 && millis() - at < 500) return v;
+  at = millis(); const int r = analogRead(LDR_PIN); lo = min(lo, r); hi = max(hi, r);
+  v = hi - lo < 150 ? 255 : 255 - (r - lo) * 255 / (hi - lo);
+  return v;
+}
+void flip(bool f) { displayFlip(f); }
+void calibration(const std::string &v) { displayCalibration(v); }
+bool rawTouch(int &x, int &y) { return displayTouchRaw(x, y); }
+void screenTest() { displayDiagnostic(); }
+void restart() { ESP.restart(); }
+}
+
+void platformUpdate() {
+  plat::wifiKeepTrying();
+  // Speaker amp hums on a floating or PWM'd pin: hold it LOW whenever it's silent.
+  if (spkOff && (int32_t)(millis() - spkOff) >= 0) { spkOff = 0; ledcWrite(CH_SPK, 0); ledcDetachPin(SPEAKER_PIN); pinMode(SPEAKER_PIN, OUTPUT); digitalWrite(SPEAKER_PIN, LOW); }
+}

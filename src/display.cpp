@@ -1,13 +1,13 @@
 // ================================================================================
 // FIRMWARE - Display & Touch Driver
 // ================================================================================
-// TFT_eSPI render + XPT2046 touch on its own SPI bus
+// TFT_eSPI blits + XPT2046 touch on its own SPI bus
 // ================================================================================
-// PROJECT: dpx-cyd-template
+// PROJECT: dpx_cyd_wled_remote
 // ================================================================================
 //
 // File:         display.cpp
-// Purpose:      Init, backlight PWM, boot diagnostic, render loop, touch polling.
+// Purpose:      Init, backlight PWM, screen test, strip blits, touch filtering.
 //               Everything TFT_eSPI and XPT2046 lives here — nothing bleeds into
 //               main.cpp or other modules.
 // Dependencies: TFT_eSPI ^2.5.33, XPT2046_Touchscreen (GitHub HEAD)
@@ -25,6 +25,7 @@
 #include "config.h"
 #include <TFT_eSPI.h>
 #include <XPT2046_Touchscreen.h>
+#include <math.h>
 
 // ─── Display Driver Initialization ────────────────────────────────────────────────
 //
@@ -74,7 +75,7 @@ void displayInit() {
   Serial.println("[DISP] Backlight setup...");
   ledcSetup(0, 5000, 8);           // Channel 0, 5kHz PWM, 8-bit depth
   ledcAttachPin(TFT_BL, 0);        // Attach backlight GPIO to channel 0
-  displaySetBrightness(255);       // Max brightness initially
+  displaySetBrightness(0);         // Dark until the first frame is drawn
   Serial.println("[DISP] Backlight OK");
 
   // XPT2046 touch controller on its own SPI bus -- NOT the display's.
@@ -82,7 +83,8 @@ void displayInit() {
   // at the display's pins, and then silently never reads the digitiser.
   touchSPI.begin(TOUCH_SCLK, TOUCH_MISO, TOUCH_MOSI, TOUCH_CS);
   touch.begin(touchSPI);
-  touch.setRotation(3);            // Match display rotation
+  touch.setRotation(3);            // Never changes; see displayFlip()
+  displayCalibration("");
   Serial.printf("[DISP] Touch on own SPI (clk=%d miso=%d mosi=%d cs=%d irq=%d)\n",
     TOUCH_SCLK, TOUCH_MISO, TOUCH_MOSI, TOUCH_CS, TOUCH_IRQ);
 
@@ -95,6 +97,7 @@ void displaySetBrightness(uint8_t val) {
 }
 
 void displayDiagnostic() {
+  displaySetBrightness(255);
   // Boot-time hardware check. Run this on a fresh board BEFORE writing any UI --
   // it is how you tell whether you picked the right display driver.
   //
@@ -124,44 +127,67 @@ void displayDiagnostic() {
   tft.fillRect(hw, 0,  hw, hh, TFT_GREEN);
   tft.fillRect(0,  hh, hw, hh, TFT_BLUE);
   tft.fillRect(hw, hh, hw, hh, TFT_YELLOW);
-  delay(2000);
+  delay(1500);
 
   // Text test: verify fonts and rendering
   tft.fillScreen(TFT_BLACK);
   tft.setTextColor(TFT_WHITE, TFT_BLACK);
   tft.drawString("Display OK", 50, 100, 4);
-  delay(1000);
+  delay(700);
 
   Serial.println("[DISP] Diagnostic complete");
 }
 
-void displayUpdate() {
-  // Main display render function. Call this whenever content changes
-  // or on a timer (e.g., every 100ms for animations).
+// ─── Strip blits ────────────────────────────────────────────────────────────────
+static bool flipped = false;
 
-  tft.fillScreen(TFT_BLACK);
+void displayFlip(bool f) { flipped = f; tft.setRotation(f ? 1 : 3); }
 
-  tft.setTextColor(TFT_WHITE, TFT_BLACK);
-  tft.setTextSize(2);
-  tft.setCursor(10, 10);
-  tft.println("CYD Template");
-
-  tft.setTextSize(1);
-  tft.setCursor(10, 50);
-  tft.print("Uptime: ");
-  tft.print(millis() / 1000);
-  tft.println("s");
-
-  // Add your content rendering here
+void displayPush(int x, int y, int w, int h, const uint16_t *px) {
+  tft.setSwapBytes(true);                           // renderer is little-endian, panel is big
+  tft.pushImage(x, y, w, h, const_cast<uint16_t *>(px));
 }
 
-bool displayHandleTouch() {
-  // Check if screen was touched; return true if handled
-  if (!touch.tirqTouched() || !touch.touched()) return false;
+// ─── Touch ──────────────────────────────────────────────────────────────────────
+// The XPT2046 always stays in rotation 3, whatever the picture does, so one stored
+// calibration is valid both ways up; flipping is done on the final coordinates.
+static int calX0, calX1, calY0, calY1;
 
-  TS_Point p = touch.getPoint();
-  // p.x, p.y are raw touch coordinates (must be calibrated per unit)
+void displayCalibration(const std::string &v) {
+  calX0 = TOUCH_X_MIN_DEFAULT; calX1 = TOUCH_X_MAX_DEFAULT; calY0 = TOUCH_Y_MIN_DEFAULT; calY1 = TOUCH_Y_MAX_DEFAULT;
+  int a, b, c, d;
+  if (sscanf(v.c_str(), "%d,%d,%d,%d", &a, &b, &c, &d) == 4 && a != b && c != d) { calX0 = a; calX1 = b; calY0 = c; calY1 = d; }
+}
 
-  Serial.printf("[TOUCH] x=%d, y=%d\n", p.x, p.y);
+bool displayTouchRaw(int &x, int &y) {
+  if (!touch.touched()) return false;
+  TS_Point p = touch.getPoint(); x = p.x; y = p.y;
   return true;
+}
+
+// Resistive panels lie at both ends of a press: the first contact and the lift-off
+// report positions tens of pixels away. So: require two consecutive samples before
+// announcing a touch, report one sample late (the lift-off sample is never seen),
+// and ride out single-sample dropouts so a drag doesn't break into taps.
+bool displayTouch(int &x, int &y) {
+  static uint32_t lastSample = 0; static int n = 0, miss = 0, px[3], py[3]; static float sx, sy; static bool down = false;
+  const uint32_t now = millis();
+  if (now - lastSample < 8) { x = (int)sx; y = (int)sy; return down; }
+  lastSample = now;
+  int rx, ry;
+  if (displayTouchRaw(rx, ry)) {
+    int tx = (rx - calX0) * VIEW_W / (calX1 - calX0), ty = (ry - calY0) * VIEW_H / (calY1 - calY0);
+    if (flipped) { tx = VIEW_W - 1 - tx; ty = VIEW_H - 1 - ty; }
+    tx = constrain(tx, 0, VIEW_W - 1); ty = constrain(ty, 0, VIEW_H - 1);
+    px[2] = px[1]; py[2] = py[1]; px[1] = px[0]; py[1] = py[0]; px[0] = tx; py[0] = ty;
+    miss = 0; if (n < 100) n++;
+    if (n == 3) { sx = px[1]; sy = py[1]; down = true; }
+    else if (n > 3) {
+      // Steady finger: heavy smoothing. Fast finger: follow it.
+      const float d = fabsf(px[1] - sx) + fabsf(py[1] - sy), k = d > 14 ? .8f : d > 4 ? .45f : .15f;
+      sx += (px[1] - sx) * k; sy += (py[1] - sy) * k;
+    }
+  } else if (++miss > 2) { n = 0; down = false; }
+  x = (int)(sx + .5f); y = (int)(sy + .5f);
+  return down;
 }

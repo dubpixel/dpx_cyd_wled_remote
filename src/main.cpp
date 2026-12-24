@@ -1,124 +1,123 @@
 // ================================================================================
 // FIRMWARE - Application Entry Point
 // ================================================================================
-// CYD template starter — display + touch working, BLE/WiFi stubs ready to fill in
+// WLED remote for the Cheap Yellow Display
 // ================================================================================
-// PROJECT: dpx-cyd-template
+// PROJECT: dpx_cyd_wled_remote
 // ================================================================================
 //
 // File:         main.cpp
-// Purpose:      setup() / loop() orchestration. One file calls everything else;
-//               all subsystem logic lives in its own module.
-// Dependencies: display.cpp / display.h, health.cpp / health.h, config.h
+// Purpose:      setup() / loop() orchestration only. The app lives in lib/core and
+//               knows nothing about Arduino; this file feeds it touches and pushes
+//               the strips it paints to the panel.
+// Dependencies: lib/core, display.cpp, platform_esp32.cpp, health.cpp, config.h
 //
 // ================================================================================
-
-// ─── CYD Template — modular starter, display + touch working, BLE/WiFi stubbed ──
-//
-// Panel is 240x320 native; rotation 3 gives you 320x240 landscape to draw on.
-//
-// FIRST FLASH ON A NEW BOARD: watch the boot diagnostic. Four clean quadrants edge
-// to edge means the display driver is right. A band of corruption down the right or
-// bottom edge means it isn't — go swap ST7789 / ILI9341_2 in platformio.ini. The
-// same part number ships with either IC and you cannot tell them apart by looking,
-// so flashing is the test. See README "Read This First".
-//
-// The other trap, already handled in display.cpp: the touch controller is on its own
-// SPI bus, not the display's. Bare touch.begin() compiles, boots, logs "Touch OK",
-// and silently never reads the digitiser.
-//
-// Also pre-solved: SPIFFS linker stub (src/spiffs.c) for TFT_eSPI 2.5.33's
-// unconditional #include <SPIFFS.h>; all TFT_eSPI config via build flags so it can't
-// vary per compilation unit.
-
 #include <Arduino.h>
 #include <SPI.h>
+#include <WiFi.h>
+#include <ping/ping_sock.h>
 #include "config.h"
 #include "display.h"
 #include "health.h"
+#include "app.h"
+#include "console.h"
+#include "ui.h"
+
+SET_LOOP_TASK_STACK_SIZE(12 * 1024);                // full-state parsing nests deeper than the default 8 KB likes
+
+void platformUpdate();
+
+static App app;
+static Ui ui(app);
+static void serialOut(const char *s, size_t n) { Serial.write((const uint8_t *)s, n); }
+static Console console(app, ui, serialOut);
+static uint16_t *strip;                             // 15 KB, the only pixel memory we have
+
+// ─── Watchdog evidence ──────────────────────────────────────────────────────────
+// The template's rule: WiFi.status() lies, so judge "online" by real traffic. But a
+// light that's switched off at the wall is normal, and must not trigger a radio
+// reset every ten minutes. So with no light connected, a ping reply from the
+// gateway is the proof that packets still flow.
+static volatile uint32_t lastPong = 0;
+static void pingGateway(uint32_t now) {
+#ifndef NO_RADIO
+  static uint32_t at = 0; static esp_ping_handle_t h = nullptr;
+  if (now - at < GATEWAY_PING_MS || WiFi.status() != WL_CONNECTED) return;
+  at = now;
+  if (h) { esp_ping_stop(h); esp_ping_delete_session(h); h = nullptr; }
+  esp_ping_config_t c = ESP_PING_DEFAULT_CONFIG(); c.count = 2;
+  c.target_addr.type = IPADDR_TYPE_V4; c.target_addr.u_addr.ip4.addr = (uint32_t)WiFi.gatewayIP();
+  esp_ping_callbacks_t cb = {}; cb.on_ping_success = [](esp_ping_handle_t, void *) { lastPong = millis(); };
+  if (esp_ping_new_session(&c, &cb, &h) == ESP_OK) esp_ping_start(h); else h = nullptr;
+#endif
+}
 
 void setup() {
+  Serial.setRxBufferSize(512);
   Serial.begin(SERIAL_BAUD);
-  delay(500);  // Wait for USB-to-serial chip to stabilize
-
+  delay(300);
   Serial.println("\n\n=== BOOT START ===");
-  Serial.printf("FW Version: %s\n", FW_VERSION);
-  // Reset reason + heap reserve. FIRST, before anything allocates: the reserve
-  // only helps if it's taken while the heap is still one clean block.
+  Serial.printf("dpx_cyd_wled_remote %s\n", FW_VERSION);
   healthBoot();
-  Serial.flush();
 
-  // ─── Display + Touch ──────────────────────────────────────────────────────
   Serial.println("[1/3] Display + Touch...");
-  Serial.flush();
-  SPI.begin(TFT_SCLK, TFT_MISO, TFT_MOSI, -1);  // Init SPI bus
-  delay(50);
-  displayInit();                                  // Init display, backlight, touch
-  Serial.println("  Display diagnostic running...");
-  Serial.flush();
-  displayDiagnostic();                            // Test all 4 quadrants for corruption
-  Serial.println("  Diagnostic OK");
-  Serial.flush();
+  strip = (uint16_t *)malloc(Ui::STRIP_PX * 2);     // before Wi-Fi fragments the heap
+  if (!strip) healthDeepReset("no memory for the strip buffer");
+  SPI.begin(TFT_SCLK, TFT_MISO, TFT_MOSI, -1);
+  displayInit();
+  displayCalibration(plat::kvGet("cal"));
+  if (plat::kvGet("tested").empty()) {
+    // First boot on this board: show the quadrants once, because the display IC is a
+    // coin flip and this is how you see it. Afterwards: Settings > Screen test.
+    displayDiagnostic(); plat::kvSet("tested", "1");
+  }
 
-  // ─── BLE (stub for now) ───────────────────────────────────────────────────
-  Serial.println("[2/3] BLE...");
-  Serial.flush();
-  Serial.println("  BLE scanner would initialize here");
-  Serial.println("  Add: #include <NimBLEDevice.h>, call bleInit()");
-  // When you write bleInit(), do these from day one (AGENTS.md gotcha 7):
-  //   scan->setMaxResults(0);   // else NimBLE keeps EVERY device heard on the
-  //                             // heap until the next scan -> bad_alloc abort
-  //   scan->setInterval(BLE_SCAN_INTERVAL_UNITS);
-  //   scan->setWindow(BLE_SCAN_WINDOW_UNITS);    // ~30% duty, Wi-Fi needs air
-  //   NimBLEDevice::addIgnored(addr) for adverts you know aren't yours, from
-  //   onResult(), so NimBLE stops allocating for them at all (bounded ring).
-  //   A scan watchdog: isScanning() has been seen to never go false.
-  Serial.flush();
+  Serial.println("[2/3] App + Wi-Fi...");
+  app.begin();
+  Serial.println("[3/3] UI...");
+  ui.begin();
+  Serial.println("=== BOOT SUCCESS ===\n");
+  healthPrintStatus();
+}
 
-  // ─── WiFi (stub for now) ──────────────────────────────────────────────────
-  Serial.println("[3/3] WiFi...");
-  Serial.flush();
-  Serial.println("  WiFi / AsyncWebServer would initialize here");
-  Serial.println("  Add: #include <AsyncWebServer.h>, call wifiInit()");
-  // When you write wifiInit(): call healthLogWifi() on connect and on every
-  // disconnect (with the event's reason code), and feed real "configured" /
-  // "online" into healthUpdate() below so the network watchdog can act.
-  Serial.flush();
-
-  Serial.println("\n=== BOOT SUCCESS ===\n");
-  Serial.flush();
+static void serialCommands() {
+  static std::string line;
+  while (Serial.available()) {
+    const char c = Serial.read();
+    if (c == '\r') continue;
+    if (c != '\n') { if (line.size() < 160) line += c; continue; }
+    if (line == "s") healthPrintStatus();
+    else if (line == "test") { displayDiagnostic(); ui.invalidate(); }
+    else if (!line.empty()) {
+      char ex[96]; snprintf(ex, sizeof ex, ",\"heap\":%u,\"maxblk\":%u,\"minheap\":%u,\"stack\":%u", ESP.getFreeHeap(), ESP.getMaxAllocHeap(), ESP.getMinFreeHeap(), (unsigned)uxTaskGetStackHighWaterMark(nullptr));
+      console.setExtra(ex);
+      if (!console.line(line)) Serial.println("? try: help");
+    }
+    line.clear();
+  }
 }
 
 void loop() {
-  static uint32_t lastDisplayUpdate = 0;
-  uint32_t now = millis();
+  const uint32_t now = millis();
+  serialCommands();
+  app.tick();
 
-  // Serial commands: 's' = full health status. Add your own here.
-  while (Serial.available()) {
-    if (Serial.read() == 's') healthPrintStatus();
-  }
+  bool down; int x = 0, y = 0;
+  if (!console.gesture(down, x, y)) down = displayTouch(x, y);
+  ui.touch(down, x, y);
+  ui.tick();
 
-  // Heartbeat + network watchdog + optional nightly reboot.
-  // netConfigured / netOnline are false until you add networking -- then pass
-  // "have credentials" and "STA up AND app session (MQTT) connected".
-  const bool netConfigured = false;
-  const bool netOnline     = false;
-  healthUpdate(now, netConfigured, netOnline);
+  // Paint. Input is polled between strips' worth of work, not in the middle of one.
+  static uint32_t worst = 0, frames = 0; const uint32_t t0 = micros(); Rect r; bool drew = false;
+  while (ui.nextStrip(r)) { Gfx g(strip, r); ui.draw(g); displayPush(r.x, r.y, r.w, r.h, strip); drew = true; }
+  if (drew) { frames++; worst = max(worst, (uint32_t)(micros() - t0)); }
+  static uint32_t perfAt = 0;
+  if (now - perfAt > 60000) { if (perfAt) Serial.printf("[PERF] %u frames/min, slowest %u ms\n", frames, worst / 1000); perfAt = now; frames = worst = 0; }
 
-  // Process touch input
-  if (displayHandleTouch()) {
-    Serial.println("[MAIN] Touch handled");
-  }
-
-  // Update display at ~10 Hz (every 100ms) or on-demand
-  if (now - lastDisplayUpdate >= 100) {
-    displayUpdate();
-    lastDisplayUpdate = now;
-  }
-
-  // BLE / WiFi update calls would go here
-  // bleUpdate();
-  // wifiUpdate();
-
-  delay(50);
+  platformUpdate();
+  if (app.online()) lastPong = now; else pingGateway(now);
+  const bool online = plat::wifiState() == plat::WIFI_UP && lastPong && now - lastPong < 3 * GATEWAY_PING_MS;
+  healthUpdate(now, !app.ssid().empty(), online);
+  if (!drew) delay(2);
 }
