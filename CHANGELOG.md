@@ -12,7 +12,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.4.5] - 2026-12-24
 
 ### Fixed
-- Calibrate touch broke touch when Flip screen was on (issue #9); entry in progress.
+- Calibrate touch broke touch when Flip screen was on (issue #9): the wizard now shows its targets
+  unflipped and restores the Flip setting on every way out.
+- A bad stored calibration (min > max, out of range, span under 1000) is ignored at boot and the
+  defaults are used, so a board already broken by the wizard recovers without redoing it.
+- The wizard rejects readings where the two left, right, top or bottom presses disagree by more than
+  15% of the span, or where left >= right / top >= bottom ("That didn't line up").
+
+### Added
+- Serial: `[TOUCH] cal x .. y .. (default|saved)` at boot, `[TOUCH] wizard raw/saved/rejected` lines.
+- Console: `cal` shows the stored calibration, `cal reset` clears it. Rules in `lib/core/src/touchcal.h`.
+- The simulator's raw digitiser is now unmirrored, like real hardware.
 
 ---
 

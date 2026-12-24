@@ -37,7 +37,10 @@ void Console::shot() {
 bool Console::line(const std::string &l) {
   if (l == "state") { state(); return true; }
   if (l == "shot") { shot(); return true; }
-  if (l == "help") { put("state | shot | tap X Y | drag X1 Y1 X2 Y2 MS | wifi SSID<tab>PASS | light IP | sound NAME | s (health)\n"); return true; }
+  if (l == "help") { put("state | shot | tap X Y | drag X1 Y1 X2 Y2 MS | wifi SSID<tab>PASS | light IP | sound NAME | cal [reset] | s (health)\n"); return true; }
+  // The stored touch calibration ("" = defaults); `cal reset` forgets it (a bad one can make taps unusable).
+  if (l == "cal") { put("CAL \"" + plat::kvGet("cal") + "\"\n"); return true; }
+  if (l == "cal reset") { plat::kvSet("cal", ""); plat::calibration(""); put("OK\n"); return true; }
   int a, b, c, d, e;
   if (sscanf(l.c_str(), "tap %d %d", &a, &b) == 2) { kind_ = 1; a_[0] = a_[2] = a; a_[1] = a_[3] = b; ms_ = 80; t0_ = plat::ms(); seen_ = false; put("OK\n"); return true; }
   if (sscanf(l.c_str(), "drag %d %d %d %d %d", &a, &b, &c, &d, &e) == 5) { kind_ = 2; a_[0] = a; a_[1] = b; a_[2] = c; a_[3] = d; ms_ = e > 20 ? e : 20; t0_ = plat::ms(); seen_ = false; put("OK\n"); return true; }

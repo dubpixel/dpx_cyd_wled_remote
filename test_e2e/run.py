@@ -117,7 +117,7 @@ def ambient_mode(n):
 def calibration(n):
     l, r, c = one(n); kv = tempfile.mkdtemp(); c.close(); c = r.sim(SIM_WIFI="up", SIM_KV=kv, SIM_MDNS=r.mdns()); connected(c); time.sleep(1.5); c.tap(40, 18); c.tap(290, 18); c.drag(100, 200, 100, 60, 200, 1); c.tap(100, 135); assert c.state()["screen"] == "calib", c.state()["screen"]; time.sleep(.2)
     for x, y in ((24, 24), (296, 24), (24, 216), (296, 216)): c.drag(x, y, x, y, 200, .1)
-    c.wait(lambda s: s["screen"] == "settings", 3); v = list(map(int, open(kv + "/cal").read().split(","))); assert all(abs(a - b) < 15 for a, b in zip(v, (3600, 400, 600, 3240))), v; c.close(); r.close()
+    c.wait(lambda s: s["screen"] == "settings", 3); v = list(map(int, open(kv + "/cal").read().split(","))); assert all(abs(a - b) < 15 for a, b in zip(v, (400, 3600, 600, 3240))), v; c.close(); r.close()
 
 def open_sounds(c):
     c.tap(40, 18); c.tap(290, 18); c.drag(100, 200, 100, 60, 200, 1); [c.tap(100, 218, .05) for _ in range(3)]; time.sleep(.2); assert c.state()["screen"] == "sounds", c.state()["screen"]
