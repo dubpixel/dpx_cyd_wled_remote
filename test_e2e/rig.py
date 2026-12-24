@@ -35,11 +35,12 @@ class Rig:
 ROWS = (("qwertyuiop", "asdfghjkl", "zxcvbnm"), ("1234567890", "-/:;()$&@", ".,?!'\"#"))
 def type_text(c, text):
     """Press the on-screen keyboard one key at a time, switching pages and shift as a person would."""
+    # Key centres follow Ui::keyRect: rows are 52 px tall from y=32, so centres are y=58/110/162/214.
     page = 1 if c.state().get("page") else 0
     for ch in text:
         low = ch.lower(); want = 0 if any(low in r for r in ROWS[0]) or ch == " " else 1
-        if ch != " " and want != page: c.tap(94, 216, 0); page = want
-        if ch != low: c.tap(24, 172, 0)
-        if ch == " ": c.tap(180, 216, 0); continue
+        if ch != " " and want != page: c.tap(94, 214, 0); page = want
+        if ch != low: c.tap(24, 162, 0)
+        if ch == " ": c.tap(180, 214, 0); continue
         r = next(i for i in range(3) if low in ROWS[page][i]); k = ROWS[page][r].index(low)
-        c.tap((0, 16, 48)[r] + k * 32 + 16, 84 + r * 44, 0)
+        c.tap((0, 16, 48)[r] + k * 32 + 16, 58 + r * 52, 0)

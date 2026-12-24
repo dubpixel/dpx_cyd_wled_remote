@@ -30,9 +30,9 @@ seg = lambda l, i=0: l.st["seg"][i]
 def onboarding(n):
     a, b = Light("Shelf", ip(n, 2)), Light("Desk", ip(n, 3)); r = Rig(a, b); kv = tempfile.mkdtemp()
     c = r.sim(SIM_KV=kv, SIM_MDNS=r.mdns()); c.wait(lambda s: s["screen"] == "keys"); time.sleep(.3)   # fresh unit: straight to the name
-    type_text(c, "Studio 5G"); c.tap(278, 216); time.sleep(.3)
-    type_text(c, "nope"); c.tap(278, 216); c.wait(lambda s: s["wifi"] == 3, what="rejected password"); assert c.state()["screen"] == "wifi"
-    time.sleep(.6); c.tap(100, 65); type_text(c, "Studio 5G"); c.tap(278, 216); time.sleep(.3); type_text(c, "Blink-182!"); c.tap(278, 216)
+    type_text(c, "Studio 5G"); c.tap(278, 214); time.sleep(.3)
+    type_text(c, "nope"); c.tap(278, 214); c.wait(lambda s: s["wifi"] == 3, what="rejected password"); assert c.state()["screen"] == "wifi"
+    time.sleep(.6); c.tap(100, 65); type_text(c, "Studio 5G"); c.tap(278, 214); time.sleep(.3); type_text(c, "Blink-182!"); c.tap(278, 214)
     c.wait(lambda s: s["screen"] == "lights" and s["lights"] == 2, what="both lights listed"); c.tap(100, 112); s = connected(c); assert s["name"] == "Desk", s; assert s["screen"] == "home"
     c.close(); c = r.sim(SIM_KV=kv)                 # power cycle: straight back, no setup
     s = c.wait(lambda s: s["online"], 8); assert s["name"] == "Desk"; s = c.wait(lambda s: s["screen"] == "home"); c.close(); shutil.rmtree(kv); r.close()
@@ -105,8 +105,8 @@ def finds_lights(n):
 @test
 def add_by_ip(n):
     l = Light("Hidden", ip(n, 2)); r = Rig(l); c = r.sim(SIM_WIFI="up"); c.wait(lambda s: s["screen"] == "lights"); time.sleep(.3); c.tap(265, 220); assert c.state()["screen"] == "keys"
-    for ch in l.ip: r_ = 0 if ch.isdigit() else 2; c.tap("1234567890".index(ch) * 32 + 16, 84, 0) if not r_ else c.tap(64, 172, 0)
-    c.tap(278, 216); c.wait(lambda s: s["online"] and s["name"] == "Hidden", 8); c.close(); r.close()
+    for ch in l.ip: r_ = 0 if ch.isdigit() else 2; c.tap("1234567890".index(ch) * 32 + 16, 58, 0) if not r_ else c.tap(64, 162, 0)
+    c.tap(278, 214); c.wait(lambda s: s["online"] and s["name"] == "Hidden", 8); c.close(); r.close()
 
 @test
 def ambient_mode(n):
