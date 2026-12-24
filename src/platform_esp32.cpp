@@ -88,11 +88,13 @@ void wifiScanStart() {
   const int r = WiFi.scanNetworks(true);
   Serial.printf("[WIFI] scan start (status %d, returned %d, %u ms in setup)\n", (int)WiFi.status(), r, (unsigned)(millis() - scanAt));
 }
+static bool scanFailed = false;   // last finished scan failed (WIFI_SCAN_FAILED, e.g. while joined) or timed out
+bool wifiScanFailed() { return scanFailed; }
 bool wifiScanDone(std::vector<Ap> &out) {
   int n = WiFi.scanComplete();
-  if (n == WIFI_SCAN_RUNNING && millis() - scanAt > SCAN_TIMEOUT_MS) { Serial.println("[WIFI] scan timed out"); n = 0; }
+  if (n == WIFI_SCAN_RUNNING && millis() - scanAt > SCAN_TIMEOUT_MS) { Serial.println("[WIFI] scan timed out"); n = 0; scanFailed = true; }
   else if (n == WIFI_SCAN_RUNNING) return false;
-  else Serial.printf("[WIFI] scan done: %d networks in %u ms\n", n, (unsigned)(millis() - scanAt));
+  else { Serial.printf("[WIFI] scan done: %d networks in %u ms\n", n, (unsigned)(millis() - scanAt)); scanFailed = n < 0; if (n < 0) n = 0; }
   for (int i = 0; i < n; i++) {
     Serial.printf("[WIFI]   ap '%s' rssi %d ch %d enc %d\n", WiFi.SSID(i).c_str(), (int)WiFi.RSSI(i), (int)WiFi.channel(i), (int)WiFi.encryptionType(i));   // what the radio really hears
     Ap a = {std::string(WiFi.SSID(i).c_str()), WiFi.RSSI(i), WiFi.encryptionType(i) != WIFI_AUTH_OPEN};
@@ -133,6 +135,7 @@ bool mdnsPoll(std::vector<Found> &out) {
 WifiState wifiState() { return WIFI_OFF; }
 void wifiJoin(const std::string &, const std::string &) {}
 void wifiScanStart() {}
+bool wifiScanFailed() { return false; }
 bool wifiScanDone(std::vector<Ap> &o) { o.push_back({"QEMU has no radio", -50, true}); return true; }
 std::string localIp() { return ""; }
 void mdnsStart() {}
@@ -190,7 +193,7 @@ static void soundTask(void *) {
   for (;;) {
     if (xQueueReceive(sndQ, &c, sounding ? 1 : portMAX_DELAY) == pdTRUE) {
       if (c.what == 'v') { vol = c.v; if (sounding) spkTone(last, VOL_DUTY[vol]); }
-      else if (c.what == 'c') { if (!sounding) { spkTone(2400, c.v > 4 ? 60 : 24); vTaskDelay(c.v); spkOff(); } }
+      else if (c.what == 'c') { if (!sounding) { spkTone(2400, VOL_DUTY[vol] > 64 ? VOL_DUTY[vol] : 64); vTaskDelay(c.v); spkOff(); } }   // click at the current step's duty, never under 64: it must stay audible at the quiet steps
       else {
         p.stop(); if (sounding) spkOff(); sounding = false; last = 0;
         if (c.v == SND_FART) { playFart(vol); if (!uxQueueMessagesWaiting(sndQ)) sndNow = SND_NONE; }
@@ -213,7 +216,7 @@ void soundVolume(int v) { sndSend('v', v & 3); }
 void click(bool strong) {
   if (sndNow) return;
   const std::string s = kvGet("settings"); int a, b, c, d = 0; sscanf(s.c_str(), "%d,%d,%d,%d", &a, &b, &c, &d);
-  if (d || strong) sndSend('c', strong ? 12 : 4);
+  if (d || strong) sndSend('c', strong ? 14 : 6);   // ms; short enough to stay a click, long enough for the small speaker to move
 }
 int ambient() {
   // CYD LDR: higher reading = darker, and boards differ a lot, so track the range seen.

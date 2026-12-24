@@ -85,6 +85,6 @@ bool Fart::next(uint8_t &out, int vol) {
   const float s = (phase_ < duty_ ? 1.f : -.45f) + rnd(-.35f, .35f);
   float env = t < .03f ? t / .03f : t > .8f ? (1 - t) / .2f : 1.f;
   env *= .55f + .45f * sinf(6.2831853f * flutPhase_); if (sputter_) env *= .05f;
-  const int v = 128 + (int)(120.f * GAIN[vol & 3] * env * s);
+  const int v = 128 + (int)(127.f * GAIN[vol & 3] * env * s);
   out = v < 0 ? 0 : v > 255 ? 255 : v; return true;
 }

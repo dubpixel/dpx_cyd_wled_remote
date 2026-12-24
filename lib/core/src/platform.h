@@ -27,6 +27,7 @@ WifiState wifiState();
 void wifiJoin(const std::string &ssid, const std::string &pass);
 void wifiScanStart();
 bool wifiScanDone(std::vector<Ap> &out);           // true once, when results are in
+bool wifiScanFailed();                             // after wifiScanDone() returned true: did that scan fail or time out?
 std::string localIp();
 
 // mDNS browse for _wled._tcp. Poll until it returns false (= finished).
