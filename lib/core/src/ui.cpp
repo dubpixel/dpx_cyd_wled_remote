@@ -198,7 +198,9 @@ void Ui::tick() {
   if (scr_ == WIFI && scanning_ && plat::wifiScanDone(aps_)) { scanning_ = false; invalidate(); }
   if (scr_ == SPLASH && now_ - enteredAt_ > 1900) {
     const bool fresh = app_.current.empty();
-    go(app_.ssid().empty() && plat::wifiState() != plat::WIFI_UP ? WIFI : fresh ? LIGHTS : HOME);
+    // No network saved: go straight to typing its name. Choosing from a list needs a scan, and the
+    // scan misbehaved on real hardware (issue #1); Cancel still reaches the Wi-Fi screen.
+    if (app_.ssid().empty() && plat::wifiState() != plat::WIFI_UP) openKeys(KEY_SSID, ""); else go(fresh ? LIGHTS : HOME);
     if (fresh) back_ = SPLASH;
   }
   // A fresh unit that found exactly one light has already connected to it.

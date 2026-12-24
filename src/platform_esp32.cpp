@@ -94,6 +94,7 @@ bool wifiScanDone(std::vector<Ap> &out) {
   else if (n == WIFI_SCAN_RUNNING) return false;
   else Serial.printf("[WIFI] scan done: %d networks in %u ms\n", n, (unsigned)(millis() - scanAt));
   for (int i = 0; i < n; i++) {
+    Serial.printf("[WIFI]   ap '%s' rssi %d ch %d enc %d\n", WiFi.SSID(i).c_str(), (int)WiFi.RSSI(i), (int)WiFi.channel(i), (int)WiFi.encryptionType(i));   // what the radio really hears
     Ap a = {std::string(WiFi.SSID(i).c_str()), WiFi.RSSI(i), WiFi.encryptionType(i) != WIFI_AUTH_OPEN};
     bool dup = a.ssid.empty();
     for (auto &o : out) if (o.ssid == a.ssid) { dup = true; if (a.rssi > o.rssi) o.rssi = a.rssi; }   // mesh: one row per name
