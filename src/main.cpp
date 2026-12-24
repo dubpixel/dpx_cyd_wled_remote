@@ -32,6 +32,7 @@ static App app;
 static Ui ui(app);
 static void serialOut(const char *s, size_t n) { Serial.write((const uint8_t *)s, n); }
 static Console console(app, ui, serialOut);
+static const uint32_t SLOW_LOOP_MS = 100;           // a pass longer than this is logged as [SLOW]
 static uint16_t *strip;                             // 15 KB, the only pixel memory we have
 
 // ─── Watchdog evidence ──────────────────────────────────────────────────────────
@@ -101,13 +102,17 @@ static void serialCommands() {
 
 void loop() {
   const uint32_t now = millis();
+  // Stall finder: lap[] holds when each stage finished, so a pass over SLOW_LOOP_MS can say which
+  // stage ate the time. A blocked loop() freezes touch handling and painting alike (see AGENTS.md).
+  uint32_t lap[6]; const uint32_t t00 = micros();
   serialCommands();
-  app.tick();
+  app.tick(); lap[0] = micros();
 
   bool down, more = false; int x = 0, y = 0;
   if (console.gesture(down, x, y)) ui.touch(down, x, y);
   else do { down = displayTouch(x, y, more); ui.touch(down, x, y); } while (more);
-  ui.tick();
+  lap[1] = micros();
+  ui.tick(); lap[2] = micros();
 
   // Paint. Input is polled between strips' worth of work, not in the middle of one.
   static uint32_t worst = 0, frames = 0; const uint32_t t0 = micros(); Rect r; bool drew = false;
@@ -116,9 +121,14 @@ void loop() {
   static uint32_t perfAt = 0;
   if (now - perfAt > 60000) { if (perfAt) Serial.printf("[PERF] %u frames/min, slowest %u ms\n", frames, worst / 1000); perfAt = now; frames = worst = 0; }
 
+  lap[3] = micros();
   platformUpdate();
   if (app.online()) lastPong = now; else pingGateway(now);
   const bool online = plat::wifiState() == plat::WIFI_UP && lastPong && now - lastPong < 3 * GATEWAY_PING_MS;
   healthUpdate(now, !app.ssid().empty(), online);
+  lap[4] = micros();
+  if (lap[4] - t00 > SLOW_LOOP_MS * 1000UL)
+    Serial.printf("[SLOW] loop %u ms: app %u, touch %u, ui %u, paint %u, net+health %u (ms)\n", (lap[4] - t00) / 1000, (lap[0] - t00) / 1000,
+                  (lap[1] - lap[0]) / 1000, (lap[2] - lap[1]) / 1000, (lap[3] - lap[2]) / 1000, (lap[4] - lap[3]) / 1000);
   if (!drew) delay(2);
 }

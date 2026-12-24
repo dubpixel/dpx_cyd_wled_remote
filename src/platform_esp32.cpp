@@ -74,6 +74,8 @@ void wifiJoin(const std::string &s, const std::string &p) {
   WiFi.disconnect(false, false); WiFi.begin(s.c_str(), p.empty() ? nullptr : p.c_str());
 }
 static bool pausedJoin = false, scanning = false;
+static uint32_t scanAt = 0;                         // when the running scan began
+static const uint32_t SCAN_TIMEOUT_MS = 15000;      // a scan takes 2-4 s; never leave the screen waiting longer
 void wifiKeepTrying() {                             // the core's auto-reconnect gives up on some reasons
   if (!haveSsid || scanning || WiFi.status() == WL_CONNECTED || millis() - triedAt < 20000) return;
   triedAt = millis(); Serial.println("[WIFI] retrying"); WiFi.reconnect();
@@ -82,11 +84,15 @@ void wifiScanStart() {
   radioOn();
   // The driver refuses to scan while it's busy (re)connecting, so stop that first.
   if (WiFi.status() != WL_CONNECTED) { WiFi.setAutoReconnect(false); WiFi.disconnect(false, false); joining = false; pausedJoin = true; delay(50); }
-  scanning = true; WiFi.scanDelete(); WiFi.scanNetworks(true);
+  scanning = true; scanAt = millis(); WiFi.scanDelete();
+  const int r = WiFi.scanNetworks(true);
+  Serial.printf("[WIFI] scan start (status %d, returned %d, %u ms in setup)\n", (int)WiFi.status(), r, (unsigned)(millis() - scanAt));
 }
 bool wifiScanDone(std::vector<Ap> &out) {
-  const int n = WiFi.scanComplete();
-  if (n == WIFI_SCAN_RUNNING) return false;
+  int n = WiFi.scanComplete();
+  if (n == WIFI_SCAN_RUNNING && millis() - scanAt > SCAN_TIMEOUT_MS) { Serial.println("[WIFI] scan timed out"); n = 0; }
+  else if (n == WIFI_SCAN_RUNNING) return false;
+  else Serial.printf("[WIFI] scan done: %d networks in %u ms\n", n, (unsigned)(millis() - scanAt));
   for (int i = 0; i < n; i++) {
     Ap a = {std::string(WiFi.SSID(i).c_str()), WiFi.RSSI(i), WiFi.encryptionType(i) != WIFI_AUTH_OPEN};
     bool dup = a.ssid.empty();

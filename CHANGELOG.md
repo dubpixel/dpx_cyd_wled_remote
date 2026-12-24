@@ -11,8 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.4.2] - 2026-12-24
 
-### Fixed
-- Wi-Fi screen stuck scanning and a sluggish UI on real hardware (issue #1): see below as the fix lands.
+### Changed
+- The Wi-Fi screen no longer scans when it opens. It starts on "Type the network name"; the corner
+  "Scan" button scans on demand. On real hardware the automatic scan left the screen stuck and the
+  UI crawling (issue #1).
+
+### Added
+- `[SLOW]` serial line for any `loop()` pass over 100 ms, with a per-stage breakdown.
+- `[WIFI] scan start/done/timed out` serial lines, and a 15 s timeout on scans.
 
 ---
 

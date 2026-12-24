@@ -29,7 +29,8 @@ seg = lambda l, i=0: l.st["seg"][i]
 @test
 def onboarding(n):
     a, b = Light("Shelf", ip(n, 2)), Light("Desk", ip(n, 3)); r = Rig(a, b); kv = tempfile.mkdtemp()
-    c = r.sim(SIM_KV=kv, SIM_MDNS=r.mdns()); c.wait(lambda s: s["screen"] == "wifi"); time.sleep(.7)
+    c = r.sim(SIM_KV=kv, SIM_MDNS=r.mdns()); c.wait(lambda s: s["screen"] == "wifi"); time.sleep(.3)
+    c.tap(290, 18); time.sleep(.8)                  # no automatic scan: ask for one
     c.tap(100, 65); type_text(c, "nope"); c.tap(278, 216); c.wait(lambda s: s["wifi"] == 3, what="rejected password"); assert c.state()["screen"] == "wifi"
     time.sleep(.6); c.tap(100, 65); type_text(c, "Blink-182!"); c.tap(278, 216)
     c.wait(lambda s: s["screen"] == "lights" and s["lights"] == 2, what="both lights listed"); c.tap(100, 112); s = connected(c); assert s["name"] == "Desk", s; assert s["screen"] == "home"
