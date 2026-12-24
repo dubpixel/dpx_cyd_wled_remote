@@ -35,7 +35,7 @@ struct PalSink : HttpSink {
     a->model.assetRev++;
     if (!ok || !r.done() || page + 1 >= r.pages) return;
     char p[40]; snprintf(p, sizeof p, "/json/palx?page=%d", page + 1);
-    h->request(host, p, "", new PalSink(a, h, host, page + 1));
+    h->request(host, p, "", new PalSink(a, h, host, page + 1), 6);
   }
 };
 struct ProbeSink : HttpSink {                       // is it on? what's it called?
