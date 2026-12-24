@@ -1,3 +1,82 @@
 # Changelog
 
-See [doc/CHANGELOG.md](doc/CHANGELOG.md).
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+---
+
+## [0.3.0] - 2026-12-24
+
+First version of dpx_cyd_wled_remote, built from the template. Not yet run on hardware.
+
+### Added
+- WLED remote: discovery, live LED view, brightness, colour, effects, palettes, presets,
+  segments, RGBW/CCT, matrix view, sleep timer, all on/off, ambient mode.
+- On-screen setup: Wi-Fi list, keyboard, touch calibration, settings.
+- Portable core in `lib/core`, desktop simulator, fake WLED, end to end and unit tests.
+- Serial console and `tools/cyd.py`: screenshot and press the board over USB.
+- `qemu` build and `tools/qemu_boot.py`: boots the firmware on an emulated ESP32.
+- `tools/package.py`: single-file images for each board variant.
+
+### Changed
+- Touch is sampled in its own task, and readings from a dead digitiser are ignored.
+- The network watchdog judges the network by pinging the gateway.
+- The boot quadrant test runs on the first boot only.
+- Project docs match the current dpx template: full `AGENTS.md`, changelog in the root,
+  `LICENSE.txt`, self-hosted Pages theme.
+
+---
+
+# Template history (before this project)
+
+## [0.2.0] - 2026-12-08
+
+Field lessons from DPX_CYD_TEMP (Govee dashboard) 1.4 → 1.7.4 folded in.
+
+### Added
+- `include/health.h` / `src/health.cpp`: `[ALIVE]` heartbeat with heap,
+  largest free block (`maxblk`) and min-ever heap; reset reason at boot; `s`
+  serial status; network watchdog armed from boot that resets through
+  `esp_wifi_stop/deinit` + 1 s deep sleep (`healthDeepReset`); TLS heap
+  reserve (`healthReserveGrab/Release`); optional nightly reboot via NTP.
+  Inert until a project passes real network state into `healthUpdate()`.
+- `config.h`: onboard extras (RGB LED 4/16/17 active-low, SD CS 5, speaker
+  GPIO 26, LDR 34), health tunables, BLE scan duty-cycle and MQTT keepalive
+  starting points.
+- `doc/CYD_HARDWARE_NOTES.md`: board-level traps, with a new speaker section.
+- AGENTS.md runtime gotchas 7-12 (NimBLE result retention, heap
+  fragmentation vs TLS, wedged radio vs `ESP.restart()`, watchdog arming,
+  shared BLE/Wi-Fi radio, MQTT keepalive); Windows short-path note.
+- README: "Staying Up for Weeks", onboard extras, Windows troubleshooting.
+
+### Changed
+- `FW_VERSION` now matches `VERSION` (was 1.0.0 vs 0.1.0).
+- README references to the Govee example point at the DPX_CYD_TEMP repo
+  instead of a relative path that only existed inside that repo.
+- Pinned `platformio/espressif32 @ 6.5.0` (TLS-capable), flashing rule,
+  README onboarding (pending edits from 2026-12-07).
+
+---
+
+## [0.1.0] - 2026-08-14
+
+### Added
+- Initial template release
+- Four PlatformIO build environments covering the full CYD variant matrix:
+  `cyd_st7789`, `cyd_ili9341`, `cyd_st7789_bl27`, `cyd_ili9341_bl27`
+- `[cyd_base]` and `[cyd_flags_common]` shared config sections in `platformio.ini`
+- `include/config.h` — all GPIO pin definitions and dimension constants
+- `include/display.h` — fully doc-commented public API (five functions)
+- `src/display.cpp` — TFT_eSPI + XPT2046 on separate HSPI bus, boot diagnostic
+- `src/main.cpp` — minimal setup/loop orchestrator with BLE/WiFi stubs
+- `src/spiffs.c` — TFT_eSPI 2.5.33 linker stub
+- `README.md` — quick-start guide with variant selection table
+- `AGENTS.md` — project context and dpx agent directives
+- `CLAUDE.md` — Claude entry point
+- All five CYD gotchas documented and pre-solved in code and comments
+
+---
