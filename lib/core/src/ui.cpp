@@ -29,10 +29,10 @@ const char *Ui::screenName(Screen s) {
 
 Ui::Ui(App &a) : app_(a), m_(a.model), scr_(SPLASH), back_(HOME), enteredAt_(0), now_(0), stripY_(0), inPass_(false),
   touching_(false), moved_(false), swallow_(false), sx_(0), sy_(0), tx_(0), ty_(0), downAt_(0), lastTouch_(0), lastMove_(0), grab_(G_NONE),
-  off_(0), vel_(0), rowH_(40), rows_(0), viewY_(0), viewH_(1), liveSeen_(0), animAt_(0), accent_(TEXT),
+  off_(0), vel_(0), rowH_(40), rows_(0), viewY_(0), viewH_(1), liveSeen_(0), animAt_(0), bandAt_(0), bandPaints_(0), accent_(TEXT),
   slot_(0), hue_(0), sat_(0), val_(1), page_(0), keyUse_(KEY_PASS), keyPage_(0), shift_(false), keyDown_(-1),
   scanning_(false), scanFailed_(false), eggs_(0), vol_(3), sndSeen_(0), eggAt_(0), sndAt_(0), calStep_(0), calWait_(false), stateSeen_(0), assetSeen_(0), devSeen_(0), onlineSeen_(false), wifiSeen_(-1), asleep_(false) {
-  memset(col_, 0, sizeof col_); memset(blur1_, 0, sizeof blur1_); memset(blur2_, 0, sizeof blur2_); memset(listPos_, 0, sizeof listPos_);
+  memset(col_, 0, sizeof col_); memset(shown_, 0, sizeof shown_); memset(blur1_, 0, sizeof blur1_); memset(blur2_, 0, sizeof blur2_); memset(listPos_, 0, sizeof listPos_);
 }
 void Ui::begin() { enteredAt_ = lastTouch_ = plat::ms(); plat::flip(app_.set.flip); const std::string v = plat::kvGet("vol"); if (v.size() == 1 && v[0] >= '0' && v[0] <= '3') vol_ = v[0] - '0'; plat::soundVolume(vol_); invalidate(); }
 
@@ -83,6 +83,19 @@ bool Ui::stepLight() {
     for (int i = -R; i <= R; i++) sum += col_[clampi(i, 0, 159)][k];
     for (int i = 0; i < 160; i++) { o[i][k] = (sum / (2 * R + 1)) >> 6; sum += col_[clampi(i + R + 1, 0, 159)][k] - col_[clampi(i - R, 0, 159)][k]; }
   }
+  return true;
+}
+// Should the Home band be repainted now? A repaint costs ~90 ms on the board, longer than the 33 ms
+// animation tick, so a running effect would keep loop() busy painting (issue #7). While the colours are still
+// easing, repaint at most every 66 ms and only if some column has moved by 3+ levels since the last paint.
+// Once they have settled (moving == false) one final repaint lands the exact target, so drift under the
+// threshold is never left on glass.
+bool Ui::bandDue(bool moving) {
+  int worst = 0;
+  for (int i = 0; i < 160; i++) for (int k = 0; k < 3; k++) { const int d = abs(col_[i][k] - shown_[i][k]); if (d > worst) worst = d; }
+  if (moving && (now_ - bandAt_ < 66 || worst < 3 << 6)) return false;
+  if (!worst) return false;
+  memcpy(shown_, col_, sizeof shown_); bandAt_ = now_; bandPaints_++;
   return true;
 }
 // Accent = what the light is showing right now, lifted until it reads on black. With
@@ -173,9 +186,10 @@ void Ui::tick() {
 
   if (now_ - animAt_ >= 33) {
     animAt_ = now_;
-    if (stepLight()) {
+    const bool moving = stepLight();
+    if (scr_ == HOME) { if (bandDue(moving)) dirty_ = dirty_.unite(Rect(0, WASH_Y, UI_W, R_BRI.y + R_BRI.h - WASH_Y)); }
+    else if (moving) {
       if (scr_ == SPLASH || scr_ == AMBIENT) invalidate();
-      else if (scr_ == HOME) dirty_ = dirty_.unite(Rect(0, WASH_Y, UI_W, R_BRI.y + R_BRI.h - WASH_Y));
       else if (tabs()) dirty_ = dirty_.unite(Rect(0, 0, UI_W, 5));
     }
     lightOutput();

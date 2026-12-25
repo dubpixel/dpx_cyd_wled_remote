@@ -6,12 +6,12 @@
 static std::string esc(const char *s) { std::string o; for (; *s; s++) { if (*s == '"' || *s == '\\') o += '\\'; if ((uint8_t)*s >= 32) o += *s; } return o; }
 
 void Console::state() {
-  const Model &m = app_.model; const Seg &s = m.cur(); char b[420];
+  const Model &m = app_.model; const Seg &s = m.cur(); char b[460];
   snprintf(b, sizeof b, "\"screen\":\"%s\",\"online\":%s,\"wifi\":%d,\"on\":%s,\"bri\":%d,\"fx\":%d,\"pal\":%d,\"sx\":%d,\"ix\":%d,\"ps\":%d,"
-    "\"nseg\":%d,\"seg\":%d,\"col\":[%d,%d,%d,%d],\"nl\":%s,\"effects\":%d,\"palettes\":%d,\"presets\":%d,\"palLoaded\":%d,\"lights\":%d,\"leds\":%d,\"live\":%u,\"busy\":%u",
+    "\"nseg\":%d,\"seg\":%d,\"col\":[%d,%d,%d,%d],\"nl\":%s,\"effects\":%d,\"palettes\":%d,\"presets\":%d,\"palLoaded\":%d,\"lights\":%d,\"leds\":%d,\"live\":%u,\"busy\":%u,\"band\":%u",
     Ui::screenName(ui_.screen()), app_.online() ? "true" : "false", (int)plat::wifiState(), m.st.on ? "true" : "false", m.st.bri, s.fx, s.pal, s.sx, s.ix, m.st.ps,
     m.st.nseg, m.allSelected() && m.st.nseg > 1 ? -1 : s.id, s.col[0][0], s.col[0][1], s.col[0][2], s.col[0][3], m.st.nl ? "true" : "false",
-    m.effects.size(), m.palettes.size(), (int)m.presets.size(), (int)m.palKind.size(), (int)app_.devices.size(), m.info.leds, (unsigned)m.liveSeq, (unsigned)app_.assetsPending());
+    m.effects.size(), m.palettes.size(), (int)m.presets.size(), (int)m.palKind.size(), (int)app_.devices.size(), m.info.leds, (unsigned)m.liveSeq, (unsigned)app_.assetsPending(), (unsigned)ui_.bandPaints());
   put(std::string("STATE {") + b + ",\"host\":\"" + esc(app_.current.c_str()) + "\",\"name\":\"" + esc(app_.currentName()) + "\",\"effect\":\"" + esc(m.effects[s.fx]) +
       "\",\"toast\":\"" + esc(app_.toast.c_str()) + "\",\"sound\":\"" + soundName(plat::soundPlaying()) + "\"" + extra_ + "}\n");
 }
