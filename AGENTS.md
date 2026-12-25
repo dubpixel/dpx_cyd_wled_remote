@@ -14,7 +14,7 @@ This document provides operational directives for AI coding assistants (GitHub C
 **Purpose:** Touch remote for WLED lights on a CYD. Started from DPX_CYD_FRM_TEMPLATE @ 5d8e772.
 **Version File:** `VERSION` (injected as `FW_VERSION_STR` by `tools/version.py`)
 **Build system:** PlatformIO, from the project root.
-**Status:** passes its simulator and QEMU tests. Never run on real hardware yet.
+**Status:** passes its simulator and QEMU tests. Runs on a real CYD (first run 2026-12-24): boots, touch, Wi-Fi join and WLED discovery work. Open hardware issues are listed in `doc/HANDOFF.md`.
 **Fresh session:** read `doc/HANDOFF.md` for the bench setup, the hardware checklist and open items.
 
 ### Hardware Target
@@ -91,6 +91,10 @@ tools/        cyd.py (drive a board or the sim), qemu_boot.py, package.py, bake_
   Sounds come from `dpx_cyd_spkrtestr`, where the owner tunes them by ear: change them there first.
 - **`soundTask` owns the speaker.** It runs on core 0 so tunes keep time while `loop()` repaints.
   Go through `plat::sound()` / `plat::click()`; never touch GPIO 26 or its LEDC channel directly.
+- **`displayTouch()` must reset `more` on entry.** The caller's `do { } while (more)` passes it back in; if it
+  carries over, a queued press or release is never consumed and `loop()` spins forever. The simulator,
+  QEMU and console taps bypass that queue, so only a real finger finds this.
+- **Upload at 460800.** 921600 fails on the CH340 ("Invalid head of packet"). See `doc/HANDOFF.md`.
 - `shot` re-renders from state. It cannot show a wrong display driver.
 
 ### Common Operations

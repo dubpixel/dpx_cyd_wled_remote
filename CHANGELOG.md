@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.4.3] - 2026-12-24
+
+### Changed
+- On-screen keyboard: the entry field is slimmer and the key rows are taller, so keys are easier
+  to hit (issue #2).
+
+### Documentation
+- `doc/HANDOFF.md` and `AGENTS.md` updated with the first real-hardware findings: touch-queue rule,
+  upload at 460800, how to watch the board, open issues #1-#4.
+
+---
+
 ## [0.4.2] - 2026-12-24
 
 ### Changed

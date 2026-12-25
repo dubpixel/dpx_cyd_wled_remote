@@ -430,14 +430,19 @@ enum { K_SHIFT = 256, K_BACK, K_PAGE, K_OK, K_CANCEL };
 static const char *const ROWS[3][3] = {{"qwertyuiop", "asdfghjkl", "zxcvbnm"}, {"1234567890", "-/:;()$&@", ".,?!'\"#"}, {"[]{}#%^*+=", "_\\|~<>`$&", ".,?!'\"@"}};
 void Ui::openKeys(KeyUse u, const std::string &t) { keyUse_ = u; text_ = t; shift_ = false; keyPage_ = u == KEY_HOST ? 1 : 0; keyDown_ = -1; go(KEYS); }
 int Ui::keyCount() const { return 10 + 9 + 9 + 4; }
+// Geometry: a slim entry field on top, then 4 rows (3 letter rows + the action row) that fill the
+// rest of the 240 px screen exactly. Rows are as tall as the space allows because a fingertip
+// needs ~9 mm and this panel is ~5.5 px/mm; width is capped by 10 keys across 320 px.
+static const int KB_FIELD_H = 32;                              // entry field strip at the top
+static const int KB_ROW_H = (UI_H - KB_FIELD_H) / 4;           // 52
 Rect Ui::keyRect(int k) const {
-  const int y0 = 62, h = 44;
+  const int y0 = KB_FIELD_H, h = KB_ROW_H;
   if (k < 10) return Rect(k * 32, y0, 32, h);
   if (k < 19) return Rect(16 + (k - 10) * 32, y0 + h, 32, h);
   if (k == 19) return Rect(0, y0 + 2 * h, 48, h);
   if (k < 27) return Rect(48 + (k - 20) * 32, y0 + 2 * h, 32, h);
   if (k == 27) return Rect(272, y0 + 2 * h, 48, h);
-  const int y = y0 + 3 * h + 1, b = UI_H - y;
+  const int y = y0 + 3 * h, b = UI_H - y;     // action row takes whatever is left (no gap)
   return k == 28 ? Rect(0, y, 64, b) : k == 29 ? Rect(64, y, 60, b) : k == 30 ? Rect(124, y, 112, b) : Rect(236, y, 84, b);
 }
 int Ui::keyCode(int k) const {
@@ -742,11 +747,13 @@ void Ui::drawWifi(Gfx &g) {
 
 void Ui::drawKeys(Gfx &g) {
   const std::string t = keyUse_ == KEY_HOST ? "IP address of the light" : keyUse_ == KEY_SSID ? "Network name" : "Password for " + ssid_;
-  g.text(FONT_S, PAD, 5, t.c_str(), DIM, LEFT, 296);
-  g.round(8, 24, 304, 32, 9, PANEL);
+  // The prompt lives inside the field as placeholder text so the header can stay slim; it gives
+  // way to the typed text, which is what matters while typing.
+  g.round(8, 2, 304, KB_FIELD_H - 4, 9, PANEL);
+  if (text_.empty()) g.text(FONT_S, 18, 8, t.c_str(), DIM, LEFT, 270);
   // Long text shows its tail; that's the end being typed.
   size_t s = 0; while (textWidth(FONT_M, text_.c_str() + s) > 280) s++;
-  const int e = g.text(FONT_M, 18, 29, text_.c_str() + s, TEXT); g.rect(e + 2, 30, 2, 20, accent_);
+  const int e = g.text(FONT_M, 18, 5, text_.c_str() + s, TEXT); g.rect(e + 2, 6, 2, 20, accent_);
   for (int k = 0; k < keyCount(); k++) {
     const Rect r = keyRect(k); if (!g.visible(r)) continue;
     const int c = keyCode(k); const bool dn = k == keyDown_, act = c > 255, go = c == K_OK && !text_.empty();
@@ -762,7 +769,10 @@ void Ui::drawKeys(Gfx &g) {
   // Your fingertip covers the key, so show it above.
   if (keyDown_ >= 0 && keyCode(keyDown_) < 256 && keyCode(keyDown_) != ' ') {
     const Rect r = keyRect(keyDown_); const int x = clampi(r.x - 6, 0, UI_W - 44); char b[2] = {(char)keyCode(keyDown_), 0};
-    g.round(x, r.y - 52, 44, 50, 10, TEXT); g.text(FONT_L, x + 22, r.y - 46, b, BG, CENTER);
+    // Top-row keys sit just under the slim field, so there is no room above them: clamp to the
+    // screen edge and let the popup overlap the key's top (the key's own letter stays visible).
+    const int py = r.y - 50 < 0 ? 0 : r.y - 50;
+    g.round(x, py, 44, 46, 10, TEXT); g.text(FONT_L, x + 22, py + 5, b, BG, CENTER);
   }
 }
 
