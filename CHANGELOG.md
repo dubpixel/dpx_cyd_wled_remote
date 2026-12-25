@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.4.7] - 2026-12-25
+
+### Changed
+- Relicensed under the MIT License (the Unlicense came from the project template, issue #17). No firmware change from 0.4.6.
+
+---
+
 ## [0.4.6] - 2026-12-25
 
 ### Added
