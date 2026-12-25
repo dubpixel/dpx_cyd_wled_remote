@@ -74,6 +74,20 @@ def rgbw(n):
     c.drag(250, 174, 202, 174, 200); light_sees(lambda: seg(l)["cct"] <= 6, "warm"); c.close(); r.close()
 
 @test
+def save_preset(n):
+    """Presets > Save current: first free slot, typed name, no overwrite, cancel is free, list refreshes."""
+    l, r, c = one(n); tab(c, 4); c.wait(lambda s: s["screen"] == "presets" and s["presets"] == 6); time.sleep(.3)
+    r.call(l.log.clear); c.tap(80, 30); c.wait(lambda s: s["screen"] == "keys"); c.tap(94, 214)            # Cancel sits next to 123, away from Shift
+    c.wait(lambda s: s["screen"] == "presets"); time.sleep(.3); assert not l.saves and not any("psave" in d for d in l.log), "cancel must not save"
+    c.tap(80, 30); c.wait(lambda s: s["screen"] == "keys")
+    for _ in range(12): c.tap(296, 160, .05)                                                                 # clear the prefilled effect name
+    type_text(c, "late show"); c.tap(278, 214)
+    c.wait(lambda s: s["presets"] == 7, 6, "list refresh after save"); assert l.saves == [4], l.saves        # 1-3 are taken, 4 is the first free slot
+    assert l.presets["4"]["n"] == "late show" and l.presets["4"]["bri"] == 128 and set(l.presets) >= {"1", "2", "3", "5", "7", "12"}
+    assert any(d.get("psave") == 4 and d.get("ib") and d.get("sb") and "o" not in d for d in l.log)
+    c.wait(lambda s: "Saved preset 4" in s["toast"], 3, "confirmation toast"); c.close(); r.close()
+
+@test
 def follows_other_clients(n):
     l, r, c = one(n); r.call(l.change, {"on": True, "bri": 33, "seg": {"fx": 9}}); s = c.wait(lambda s: s["bri"] == 33 and s["effect"] == "Rainbow", 3)
     c.cmd("drag 80 166 250 166 1500"); c.expect("OK"); lows = []                       # someone else fights our drag
@@ -147,6 +161,7 @@ def nothing_stale_on_glass(n):
             time.sleep(.1)                          # let easing settle; the light is Solid
         raise AssertionError(f"{where}: {p} stale pixels")
     for i, t in enumerate(("home", "color", "effects", "palettes", "presets")): tab(c, i); same(t)
+    c.tap(80, 30); c.wait(lambda s: s["screen"] == "keys"); same("preset name keys"); c.tap(94, 214); c.wait(lambda s: s["screen"] == "presets"); same("after cancel")
     tab(c, 2); c.drag(80, 180, 80, 60, 150, 1); same("scrolled effects"); tab(c, 0); c.drag(100, 166, 290, 166, 300); same("home after drag"); c.tap(294, 18); time.sleep(3); same("after toast"); c.tap(36, 167); same("off")
     c.tap(40, 18); time.sleep(1.5); same("lights"); c.tap(290, 18); same("settings"); c.tap(20, 18); c.tap(20, 18); open_sounds(c); same("sounds"); c.tap(80, 138); c.wait(lambda s: s["sound"] == "none"); same("sounds after playing"); c.close(); r.close()
 

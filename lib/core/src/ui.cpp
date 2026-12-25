@@ -159,7 +159,7 @@ void Ui::tick() {
     case SETTINGS: setList(9, 42, 44, 196); break;
     case EFFECTS:  setList(fxn, 38, 8, 188); break;
     case PALETTES: setList(m_.palettes.size(), 46, 8, 188); break;
-    case PRESETS:  setList(((int)m_.presets.size() + 1) / 2, 56, 8, 188); break;
+    case PRESETS:  setList(((int)m_.presets.size() + 2) / 2, 56, 8, 188)   /* +1 tile: Save current */; break;
     default: break;
   }
 
@@ -367,7 +367,12 @@ void Ui::tap(int x, int y) {
       else if (on && row >= 0 && x < 158) { m_.setFx(m_.fxOrder[row], now_); page_ = 0; }
       break;
     case PALETTES: if (on && row >= 0) m_.setPal(row, now_); break;
-    case PRESETS: { int i = row * 2 + (x >= 160); if (on && row >= 0 && i < (int)m_.presets.size()) m_.applyPreset(m_.presets[i].id, now_); break; }
+    case PRESETS: {                                  // tile 0 is "Save current", presets follow
+      int i = row * 2 + (x >= 160) - 1;
+      if (on && row >= 0 && i == -1) newPresetName();
+      else if (on && row >= 0 && i < (int)m_.presets.size()) m_.applyPreset(m_.presets[i].id, now_);
+      break;
+    }
     case LIGHTS:
       if (y < 44) { if (x < 60 && !app_.current.empty()) go(HOME); else if (x > 250) go(SETTINGS); else { app_.search(); } }
       else if (y >= 200) { if (x < 107) app_.powerAll(false); else if (x < 213) app_.powerAll(true); else openKeys(KEY_HOST, ""); }
@@ -438,6 +443,14 @@ int Ui::paramAt(int k) const { char b[4]; for (int i = 0; i < 5; i++) if (m_.sli
 // Codes above 255 are actions. Rows are strings so the layout is readable here.
 enum { K_SHIFT = 256, K_BACK, K_PAGE, K_OK, K_CANCEL };
 static const char *const ROWS[3][3] = {{"qwertyuiop", "asdfghjkl", "zxcvbnm"}, {"1234567890", "-/:;()$&@", ".,?!'\"#"}, {"[]{}#%^*+=", "_\\|~<>`$&", ".,?!'\"@"}};
+// Name the preset after the effect that is playing: it is what the user will want to recognise it by,
+// and one tap on Save is then enough. Cut to WLED's 32-byte limit without splitting a UTF-8 character.
+void Ui::newPresetName() {
+  if (!app_.online()) { app_.say("Light not reachable"); return; }
+  std::string n = m_.effects.size() ? m_.effects[m_.cur().fx] : "";
+  if (n.size() > 32) { n.resize(32); while (!n.empty() && ((unsigned char)n[n.size() - 1] & 0xC0) == 0x80) n.erase(n.size() - 1); }
+  openKeys(KEY_PRESET, n);
+}
 void Ui::openKeys(KeyUse u, const std::string &t) { keyUse_ = u; text_ = t; shift_ = false; keyPage_ = u == KEY_HOST ? 1 : 0; keyDown_ = -1; go(KEYS); }
 int Ui::keyCount() const { return 10 + 9 + 9 + 4; }
 // Geometry: a slim entry field on top, then 4 rows (3 letter rows + the action row) that fill the
@@ -459,18 +472,22 @@ int Ui::keyCode(int k) const {
   int c;
   if (k < 10) c = ROWS[keyPage_][0][k]; else if (k < 19) c = ROWS[keyPage_][1][k - 10];
   else if (k == 19) return K_SHIFT; else if (k < 27) c = ROWS[keyPage_][2][k - 20];
+  // Naming a preset swaps Cancel and 123: Cancel directly under Shift was hit by mistake (issue #2),
+  // and here it would throw away the typed name.
+  else if (keyUse_ == KEY_PRESET && (k == 28 || k == 29)) return k == 28 ? K_PAGE : K_CANCEL;
   else return k == 27 ? K_BACK : k == 28 ? K_CANCEL : k == 29 ? K_PAGE : k == 30 ? (int)' ' : (int)K_OK;
   return shift_ && !keyPage_ && c >= 'a' && c <= 'z' ? c - 32 : c;
 }
 int Ui::keyAt(int x, int y) const { for (int k = 0; k < keyCount(); k++) if (keyRect(k).has(x, y)) return k; return -1; }
 void Ui::keyPress(int c) {
-  if (c < 256) { if (text_.size() < 63) text_ += (char)c; shift_ = false; }
+  if (c < 256) { if (text_.size() < (keyUse_ == KEY_PRESET ? 32u : 63u)) text_ += (char)c; shift_ = false; }
   else if (c == K_BACK) { if (!text_.empty()) text_.erase(text_.size() - 1); }
   else if (c == K_SHIFT) { if (keyPage_) keyPage_ = 3 - keyPage_; else shift_ = !shift_; }
   else if (c == K_PAGE) keyPage_ = keyPage_ ? 0 : 1;
-  else if (c == K_CANCEL) { go(keyUse_ == KEY_HOST ? LIGHTS : WIFI); return; }
+  else if (c == K_CANCEL) { go(keyUse_ == KEY_HOST ? LIGHTS : keyUse_ == KEY_PRESET ? PRESETS : WIFI); return; }
   else if (c == K_OK && !text_.empty()) {
-    if (keyUse_ == KEY_HOST) { go(LIGHTS); app_.addManual(text_); }
+    if (keyUse_ == KEY_PRESET) { std::string n = text_; go(PRESETS); app_.savePreset(n); }
+    else if (keyUse_ == KEY_HOST) { go(LIGHTS); app_.addManual(text_); }
     else if (keyUse_ == KEY_SSID) { ssid_ = text_; openKeys(KEY_PASS, ""); }
     else { std::string p = text_; go(WIFI); app_.joinWifi(ssid_, p); }
     return;
@@ -666,16 +683,24 @@ void Ui::drawPalettes(Gfx &g) {
 
 void Ui::drawPresets(Gfx &g) {
   if (!app_.online()) { empty(g, "Not connected", "Pick a light on the Light tab"); return; }
-  if (!m_.presets.size()) { empty(g, "No presets on this light", "Save some in WLED and they show up here"); return; }
   g.setClip(Rect(0, viewY_, UI_W, viewH_));
   const int first = (int)off_ / rowH_;
-  for (int i = first * 2; i < (int)m_.presets.size() && i < (first + viewH_ / rowH_ + 2) * 2; i++) {
-    const int x = i & 1 ? 163 : 8, y = viewY_ + (i / 2) * rowH_ - (int)off_; const bool a = m_.presets[i].id == m_.st.ps;
+  // Tile 0 saves what the light is doing now as a new preset; the presets follow it.
+  for (int t = first * 2; t < (int)m_.presets.size() + 1 && t < (first + viewH_ / rowH_ + 2) * 2; t++) {
+    const int x = t & 1 ? 163 : 8, y = viewY_ + (t / 2) * rowH_ - (int)off_;
+    if (t == 0) {
+      g.round(x, y, 149, 50, 11, PANEL);
+      g.line(x + 16, y + 25, x + 30, y + 25, 2.4f, accent_); g.line(x + 23, y + 18, x + 23, y + 32, 2.4f, accent_);
+      g.text(FONT_M, x + 40, y + 14, "Save current", TEXT, LEFT, 104);
+      continue;
+    }
+    const int i = t - 1; const bool a = m_.presets[i].id == m_.st.ps;
     g.round(x, y, 149, 50, 11, a ? accent_ : PANEL);
     const bool pl = m_.presets[i].playlist; const Rgb c = a ? inkOn(accent_) : TEXT;
     if (pl) { g.line(x + 14, y + 19, x + 14, y + 31, 2, c); g.line(x + 14, y + 19, x + 22, y + 25, 2, c); g.line(x + 14, y + 31, x + 22, y + 25, 2, c); }
     g.text(FONT_M, x + (pl ? 32 : 12), y + 14, m_.presetNames[i], c, LEFT, pl ? 108 : 126);
   }
+  if (m_.presetsKnown && !m_.presets.size()) g.text(FONT_S, UI_W / 2, 84, "No presets on this light yet", DIM, CENTER, 300);
   g.noClip();
 }
 
@@ -759,7 +784,7 @@ void Ui::drawWifi(Gfx &g) {
 }
 
 void Ui::drawKeys(Gfx &g) {
-  const std::string t = keyUse_ == KEY_HOST ? "IP address of the light" : keyUse_ == KEY_SSID ? "Network name" : "Password for " + ssid_;
+  const std::string t = keyUse_ == KEY_PRESET ? "Name for the new preset" : keyUse_ == KEY_HOST ? "IP address of the light" : keyUse_ == KEY_SSID ? "Network name" : "Password for " + ssid_;
   // The prompt lives inside the field as placeholder text so the header can stay slim; it gives
   // way to the typed text, which is what matters while typing.
   g.round(8, 2, 304, KB_FIELD_H - 4, 9, PANEL);
@@ -772,7 +797,7 @@ void Ui::drawKeys(Gfx &g) {
     const int c = keyCode(k); const bool dn = k == keyDown_, act = c > 255, go = c == K_OK && !text_.empty();
     g.round(r.x + 2, r.y + 2, r.w - 4, r.h - 4, 6, dn || go || (c == K_SHIFT && shift_) ? accent_ : act ? PANEL : PANEL_HI);
     const Rgb ink = dn || go || (c == K_SHIFT && shift_) ? inkOn(accent_) : TEXT; const int cx = r.x + r.w / 2, cy = r.y + r.h / 2; char b[2] = {(char)c, 0};
-    const char *l = c == K_OK ? (keyUse_ == KEY_PASS ? "Join" : keyUse_ == KEY_HOST ? "Add" : "Next") : c == K_CANCEL ? "Cancel" : c == K_PAGE ? (keyPage_ ? "abc" : "123") : c == ' ' ? "space" : 0;
+    const char *l = c == K_OK ? (keyUse_ == KEY_PRESET ? "Save" : keyUse_ == KEY_PASS ? "Join" : keyUse_ == KEY_HOST ? "Add" : "Next") : c == K_CANCEL ? "Cancel" : c == K_PAGE ? (keyPage_ ? "abc" : "123") : c == ' ' ? "space" : 0;
     if (l) g.text(FONT_S, cx, cy - 8, l, c == ' ' ? DIM : ink, CENTER);
     else if (c == K_BACK) { g.line(cx - 9, cy, cx + 9, cy, 2.2f, ink); g.line(cx - 9, cy, cx - 3, cy - 6, 2.2f, ink); g.line(cx - 9, cy, cx - 3, cy + 6, 2.2f, ink); }
     else if (c == K_SHIFT) { if (keyPage_) g.text(FONT_S, cx, cy - 8, keyPage_ == 1 ? "#+=" : "123", ink, CENTER);

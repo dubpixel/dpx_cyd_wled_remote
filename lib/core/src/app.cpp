@@ -66,7 +66,7 @@ struct PowerSink : HttpSink {
 
 // ─── Lifecycle ──────────────────────────────────────────────────────────────────
 App::App() : toastUntil(0), deviceRev(1), ws_(this), searching_(false), assetsAsked_(false), wasUp_(false), gen_(1),
-  retryAt_(0), lastSend_(0), resyncAt_(0), liveAt_(0), liveAsk_(0), searchAt_(0), fails_(0), pmt_(-1), liveSeqSeen_(0) {}
+  retryAt_(0), lastSend_(0), resyncAt_(0), liveAt_(0), liveAsk_(0), searchAt_(0), fails_(0), pmt_(-1), liveSeqSeen_(0), saveId_(0), saveCheckAt_(0), saveSeen_(false) {}
 
 void App::begin() {
   std::string s = plat::kvGet("settings");
@@ -165,7 +165,7 @@ void App::powerAll(bool on) { for (size_t i = 0; i < devices.size(); i++) power(
 
 // ─── Current light ──────────────────────────────────────────────────────────────
 void App::select(const std::string &h) {
-  gen_++; http_.cancelAll(); ws_.disconnect(); model.clear();
+  gen_++; http_.cancelAll(); ws_.disconnect(); model.clear(); saveId_ = 0;
   current = h; plat::kvSet("current", h);
   assetsAsked_ = false; pmt_ = -1; fails_ = 0; retryAt_ = plat::ms(); liveSeqSeen_ = 0;
 }
@@ -178,7 +178,23 @@ void App::loadAssets() {
   http_.request(current, "/json/palx?page=0", "", new PalSink(this, &http_, current, 0), 6);
 }
 void App::loadPresets() { http_.request(current, "/presets.json", "", new PresetSink(this), 1); }
-void App::presetsLoaded(PresetReader &r) { model.presetNames.swap(r.names); model.presets.swap(r.list); model.finishPresets(); }
+void App::presetsLoaded(PresetReader &r) {
+  model.presetNames.swap(r.names); model.presets.swap(r.list); model.finishPresets(); model.presetsKnown = true;
+  if (saveId_ > 0 && model.hasPreset(saveId_)) { say("Saved preset " + std::to_string(saveId_) + ": " + saveName_); saveId_ = 0; }
+}
+
+bool App::savePreset(const std::string &name) {
+  if (!online()) { say("Light not reachable. Preset not saved."); return false; }
+  // Choosing a slot from a list we haven't read could overwrite someone's preset.
+  if (!model.presetsKnown) { say("Still loading presets. Try again."); return false; }
+  const int id = model.firstFreePreset();
+  if (!id) { say("All 250 preset slots are full"); return false; }
+  std::string n = name.substr(0, 32);
+  model.savePreset(id, n.c_str());
+  saveId_ = id; saveName_ = n; saveSeen_ = false; saveCheckAt_ = plat::ms() + 2600;
+  say("Saving preset " + std::to_string(id) + ": " + n);
+  return true;
+}
 
 void App::wsOpen() { fails_ = 0; liveAsk_ = 0; plat::log("[WS] connected to %s", current.c_str()); }
 void App::wsText(const char *p, size_t n) {
@@ -229,6 +245,12 @@ void App::tick() {
   if (model.commandPending() && now - lastSend_ >= 70) {
     std::string c = model.takeCommand();
     if (!c.empty()) { ws_.sendText(c); lastSend_ = now; resyncAt_ = now + Model::HOLD_MS + 200; }
+  }
+  // The save is asynchronous inside WLED. Its fs.pmt bump normally reloads the list (see wsText);
+  // if that hasn't happened, ask once, and tell the user if the preset still isn't there.
+  if (saveId_ > 0 && !model.commandPending() && (int32_t)(now - saveCheckAt_) >= 0) {
+    if (!saveSeen_) { saveSeen_ = true; saveCheckAt_ = now + 2500; loadPresets(); }
+    else { say("Preset " + std::to_string(saveId_) + " was not saved"); saveId_ = 0; }
   }
   if (resyncAt_ && (int32_t)(now - resyncAt_) >= 0) { resyncAt_ = 0; ws_.sendText("{\"v\":true}"); }
   // Live colours go to ONE client at a time in WLED; if someone's browser takes the
