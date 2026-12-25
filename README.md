@@ -33,7 +33,7 @@
     <img src="images/logo.png" alt="Logo" height="120">
   </a>
 <h1 align="center">dpx_cyd_wled_remote</h1>
-<h3 align="center"><i>a sassy project tag line here</i></h3>
+<h3 align="center"><i>in case you dont like your phone</i></h3>
   <p align="center">
     A touch remote for WLED lights on a ~$10 ESP32 "Cheap Yellow Display"
     <br />
