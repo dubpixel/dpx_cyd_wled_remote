@@ -9,13 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [0.5.0] - 2026-12-25
-
-### Added
-- Save the light's current state as a new preset from the Presets screen, with a name typed on the keyboard.
-
----
-
 ## [0.4.5] - 2026-12-24
 
 ### Fixed
