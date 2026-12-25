@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.4.6] - 2026-12-25
+
+### Added
+- A manual and landing page in `site/`, published to GitHub Pages by `.github/workflows/pages.yml`, with screenshots from the simulator.
+
+---
+
 ## [0.4.5] - 2026-12-24
 
 ### Fixed
