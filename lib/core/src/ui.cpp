@@ -1,5 +1,6 @@
 // File: ui.cpp -- see ui.h. PROJECT: dpx_cyd_wled_remote
 #include "ui.h"
+#include "touchcal.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,11 +38,15 @@ void Ui::begin() { enteredAt_ = lastTouch_ = plat::ms(); plat::flip(app_.set.fli
 
 void Ui::go(Screen s) {
   listPos_[scr_] = off_;
+  // The wizard runs with the picture unflipped (see below); put the user's setting back on every way out.
+  if (scr_ == CALIB && s != CALIB) plat::flip(app_.set.flip);
   scr_ = s; enteredAt_ = now_; vel_ = 0; grab_ = G_NONE; swallow_ = touching_; off_ = 0; rows_ = 0; page_ = 0;
   // No automatic scan on Wi-Fi: on real hardware it left the screen stuck and the UI crawling (issue #1).
   // The corner button scans on demand; until then the list is just the "type the name" row.
   if (s == LIGHTS) app_.search();
-  if (s == CALIB) { calStep_ = 0; calWait_ = true; plat::calibration(""); }
+  // Targets are drawn and read unflipped: the raw digitiser never mirrors, so flipped targets would save an
+  // inverted calibration (issue #9).
+  if (s == CALIB) { calStep_ = 0; calWait_ = true; plat::flip(false); plat::calibration(""); }
   if (s == COLOR) syncColor();
   invalidate();
   tick();                                           // sizes the list for the new screen
@@ -219,11 +224,11 @@ void Ui::tick() {
       calRaw_[calStep_][0] = ax / n; calRaw_[calStep_][1] = ay / n; n = 0; ax = ay = 0; invalidate();
       if (++calStep_ == 4) {
         // Targets sit 24 px in from each corner: TL, TR, BL, BR. Extrapolate to the edges.
-        float l = (calRaw_[0][0] + calRaw_[2][0]) / 2.f, r = (calRaw_[1][0] + calRaw_[3][0]) / 2.f;
-        float u = (calRaw_[0][1] + calRaw_[1][1]) / 2.f, d = (calRaw_[2][1] + calRaw_[3][1]) / 2.f;
-        float px = (r - l) / (UI_W - 48), py = (d - u) / (UI_H - 48);
-        if (fabsf(px) < 4 || fabsf(py) < 5) { app_.say("That didn't line up. Try again."); plat::calibration(plat::kvGet("cal")); go(SETTINGS); }
-        else { char b[48]; snprintf(b, sizeof b, "%d,%d,%d,%d", (int)(l - 24 * px), (int)(r + 24 * px), (int)(u - 24 * py), (int)(d + 24 * py));
+        int v[4];
+        plat::log("[TOUCH] wizard raw TL %d,%d TR %d,%d BL %d,%d BR %d,%d", calRaw_[0][0], calRaw_[0][1], calRaw_[1][0], calRaw_[1][1], calRaw_[2][0], calRaw_[2][1], calRaw_[3][0], calRaw_[3][1]);
+        if (!touchcal::fromRaw(calRaw_, UI_W, UI_H, 24, v)) { plat::log("[TOUCH] wizard rejected"); app_.say("That didn't line up. Try again."); plat::calibration(plat::kvGet("cal")); go(SETTINGS); }
+        else { char b[48]; snprintf(b, sizeof b, "%d,%d,%d,%d", v[0], v[1], v[2], v[3]);
+               plat::log("[TOUCH] wizard saved %s", b);
                plat::kvSet("cal", b); plat::calibration(b); app_.say("Touch calibrated"); go(SETTINGS); }
       }
     } else n = 0;

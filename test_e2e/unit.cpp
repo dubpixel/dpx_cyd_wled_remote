@@ -11,6 +11,7 @@
 #include "platform.h"
 #include "app.h"
 #include "ui.h"
+#include "touchcal.h"
 #include <stdarg.h>
 namespace plat { static uint32_t nowMs = 1; static WifiState wifiNow = WIFI_OFF; static int scanLeft = -1, scanStarts = 0; static bool scanFail = false;   // knobs for the Wi-Fi screen test
 uint32_t ms() { return nowMs; } void log(const char *, ...) {} std::string kvGet(const char *) { return ""; } void kvSet(const char *, const std::string &) {}
@@ -149,4 +150,22 @@ static void wifi_scan() {
   plat::nowMs += 300; ui2.touch(true, 300, 18); plat::nowMs += 60; ui2.touch(false, 0, 0); ui2.tick(); CHECK(plat::scanStarts == 0);
 }
 
-int main() { sounds(); json(); commands(); holds(); assets(); live(); drawing(); wifi_scan(); printf("%d checks, %d failed\n", checks, fails); return fails != 0; }
+
+static void touchcal_rules() {
+  int v[4];
+  CHECK(touchcal::parse("547,3647,619,3409", v) && v[0] == 547 && v[3] == 3409);
+  CHECK(!touchcal::parse("3600,400,600,3240", v));      // mirrored X (issue #9)
+  CHECK(!touchcal::parse("400,3600,3240,600", v));      // mirrored Y
+  CHECK(!touchcal::parse("400,900,600,3240", v));       // span too small
+  CHECK(!touchcal::parse("-5,3600,600,3240", v));       // out of range
+  CHECK(!touchcal::parse("", v) && !touchcal::parse("1,2,3", v));
+  const int good[4][2] = {{640, 840}, {3360, 840}, {640, 3000}, {3360, 3000}};   // TL TR BL BR, unmirrored
+  CHECK(touchcal::fromRaw(good, 320, 240, 24, v));
+  CHECK(abs(v[0] - 400) < 15 && abs(v[1] - 3600) < 15);
+  const int mirrored[4][2] = {{3360, 840}, {640, 840}, {3360, 3000}, {640, 3000}};
+  CHECK(!touchcal::fromRaw(mirrored, 320, 240, 24, v));
+  const int skew[4][2] = {{640, 840}, {3360, 840}, {1500, 3000}, {3360, 3000}};   // left pair 860 apart
+  CHECK(!touchcal::fromRaw(skew, 320, 240, 24, v));
+}
+
+int main() { touchcal_rules(); sounds(); json(); commands(); holds(); assets(); live(); drawing(); wifi_scan(); printf("%d checks, %d failed\n", checks, fails); return fails != 0; }

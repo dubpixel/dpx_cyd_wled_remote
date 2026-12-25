@@ -23,6 +23,7 @@
 
 #include "display.h"
 #include "config.h"
+#include "touchcal.h"
 #include <TFT_eSPI.h>
 #include <XPT2046_Touchscreen.h>
 #include <math.h>
@@ -161,8 +162,12 @@ static int calX0, calX1, calY0, calY1;
 
 void displayCalibration(const std::string &v) {
   calX0 = TOUCH_X_MIN_DEFAULT; calX1 = TOUCH_X_MAX_DEFAULT; calY0 = TOUCH_Y_MIN_DEFAULT; calY1 = TOUCH_Y_MAX_DEFAULT;
-  int a, b, c, d;
-  if (sscanf(v.c_str(), "%d,%d,%d,%d", &a, &b, &c, &d) == 4 && a != b && c != d) { calX0 = a; calX1 = b; calY0 = c; calY1 = d; }
+  // Only an ordered, in-range set is trusted: a calibration saved with the picture flipped (issue #9) has
+  // min > max, which would mirror every tap. Anything else falls back to the defaults.
+  int w[4]; const bool saved = touchcal::parse(v, w);
+  if (saved) { calX0 = w[0]; calX1 = w[1]; calY0 = w[2]; calY1 = w[3]; }
+  Serial.printf("[TOUCH] cal x %d..%d y %d..%d (%s)%s\n", calX0, calX1, calY0, calY1, saved ? "saved" : "default",
+                !saved && !v.empty() ? "  stored value rejected: " : ""); if (!saved && !v.empty()) Serial.println(v.c_str());
 }
 
 static bool readRaw(int &x, int &y) {

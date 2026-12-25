@@ -61,7 +61,7 @@ void sound(SoundId id) { fartEnd = 0; player.stop(); if (id == SND_FART) fartEnd
 SoundId soundPlaying() { if (fartEnd && ms() < fartEnd) return SND_FART; player.at(ms()); return player.playing(); }
 void soundVolume(int) {}
  int ambient() { return -1; } void flip(bool) {} void calibration(const std::string &) {}
-bool rawTouch(int &x, int &y) { x = 3600 - rawX * 10; y = 600 + rawY * 11; return rawDown; }   // mirrored X, like some panels void screenTest() {} void restart() { exit(0); }
+bool rawTouch(int &x, int &y) { x = 400 + rawX * 10; y = 600 + rawY * 11; return rawDown; }   // unmirrored: the real digitiser never flips, whatever the picture does void screenTest() {} void restart() { exit(0); }
 void screenTest() {}                              // quadrant test: only means something on glass
 }
 

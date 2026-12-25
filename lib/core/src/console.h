@@ -14,6 +14,7 @@
 //   drag X1 Y1 X2 Y2 MS        slide
 //   wifi SSID<tab>PASSWORD     join a network      light IP    connect to a light
 //   sound on|off|select|fart|forelle|stop
+//   cal | cal reset            show the stored touch calibration / forget it
 //   help
 // ================================================================================
 #pragma once
