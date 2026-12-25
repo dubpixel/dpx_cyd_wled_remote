@@ -50,6 +50,9 @@ class App : public WsClient::Listener {
   std::string ssid() const { return ssid_; }
   void joinWifi(const std::string &ssid, const std::string &pass);
   void saveSettings();
+  // Save the light's current look as a new preset in the first free slot (never overwrites).
+  // Says what happened in a toast; false when it could not even be sent.
+  bool savePreset(const std::string &name);
   void say(const std::string &s) { toast = s; toastUntil = plat::ms() + 2600; }
 
   // internal, public for the HTTP sinks
@@ -63,5 +66,6 @@ class App : public WsClient::Listener {
   WsClient ws_; Http http_; BeaconListener beacons_;
   std::string ssid_, pass_; bool searching_, assetsAsked_, wasUp_; int gen_;
   uint32_t retryAt_, lastSend_, resyncAt_, liveAt_, liveAsk_, searchAt_; int fails_; long pmt_; int liveSeqSeen_;
+  int saveId_; std::string saveName_; uint32_t saveCheckAt_; bool saveSeen_;   // a preset save waiting to show up in presets.json
   void loadAssets(); void loadPresets(); void saveDevices(); void probe(const std::string &h, bool manual);
 };
