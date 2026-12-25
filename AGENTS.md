@@ -95,6 +95,8 @@ tools/        cyd.py (drive a board or the sim), qemu_boot.py, package.py, bake_
   carries over, a queued press or release is never consumed and `loop()` spins forever. The simulator,
   QEMU and console taps bypass that queue, so only a real finger finds this.
 - **The calibration wizard runs unflipped.** It forces the picture unflipped while open and restores the Flip setting on every exit. A saved calibration is valid only if xmin<xmax and ymin<ymax (`touchcal.h`); anything else is ignored at boot.
+- **Parallel agents each get their own `git worktree`** (and their own `PLATFORMIO_WORKSPACE_DIR`). A shared checkout lets one agent's `git checkout` move another's branch; this once leaked a version bump into `main`.
+- **Release tags:** tag the commit that contains the change, not the earlier version-bump commit. Pre-releases are `vX.Y.Z-beta.N`.
 - **Upload at 460800.** 921600 fails on the CH340 ("Invalid head of packet"). See `doc/HANDOFF.md`.
 - `shot` re-renders from state. It cannot show a wrong display driver.
 
