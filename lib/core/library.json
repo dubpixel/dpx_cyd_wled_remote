@@ -1,1 +1,1 @@
-{ "name": "core", "version": "0.4.5", "description": "Portable half of dpx_cyd_wled_remote: renderer, WLED protocol, UI. No Arduino.", "frameworks": "*", "platforms": "*", "build": { "srcDir": "src" } }
+{ "name": "core", "version": "0.4.6", "description": "Portable half of dpx_cyd_wled_remote: renderer, WLED protocol, UI. No Arduino.", "frameworks": "*", "platforms": "*", "build": { "srcDir": "src" } }

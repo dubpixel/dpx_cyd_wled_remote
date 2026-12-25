@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<!-- ================================================================================
+     WEB PAGE - dpx_cyd_wled_remote manual
+     ================================================================================
+     PROJECT: dpx_cyd_wled_remote
+     File: site/index.html
+     Purpose: One-page manual and landing page, published by .github/workflows/pages.yml.
+     Content comes from README.md, AGENTS.md, doc/HANDOFF.md and the source; screenshots
+     in img/ are captured from the desktop simulator (tools/cyd.py --sim), not a device.
+     Theme: edit the :root block and the font link to re-skin.
+     ================================================================================ -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dpx_cyd_wled_remote - Touch remote for WLED lights on a CYD</title>
+<meta name="description" content="Manual for dpx_cyd_wled_remote: a touch remote for WLED lights on the ESP32 Cheap Yellow Display.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+:root{
+  --bg:#0a0a0a; --panel:#141414; --card-2:#1a1a1a; --border:#2a2a2a;
+  --accent:#ffa81f; --accent-soft:#ffd28a; --dim-accent:#8b6a35;
+  --text:#eee; --text-dim:#9a9a9a;
+  --font-mono:'JetBrains Mono', ui-monospace, monospace;
+  --font-sans:'Space Grotesk', -apple-system, 'Segoe UI', sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font-sans);line-height:1.6}
+a{color:var(--accent-soft)}
+a:hover{color:var(--accent)}
+code,pre,kbd{font-family:var(--font-mono);font-size:.88em}
+code{background:var(--card-2);padding:.1em .35em;border-radius:4px}
+pre{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:1rem;overflow-x:auto;line-height:1.5}
+pre code{background:none;padding:0}
+h1,h2,h3{font-family:var(--font-mono);line-height:1.2}
+.wrap{max-width:60rem;margin:0 auto;padding:0 1.25rem}
+nav.top{position:sticky;top:0;z-index:5;background:rgba(10,10,10,.92);backdrop-filter:blur(6px);border-bottom:1px solid var(--border)}
+nav.top .wrap{display:flex;gap:1.1rem;overflow-x:auto;padding-top:.6rem;padding-bottom:.6rem;white-space:nowrap}
+nav.top a{font-family:var(--font-mono);font-size:.75rem;text-decoration:none;color:var(--text-dim)}
+nav.top a:hover{color:var(--accent)}
+.hero{padding:3.5rem 0 2rem;text-align:center}
+.eyebrow{text-transform:uppercase;letter-spacing:.1em;font-size:.75rem;color:var(--dim-accent);font-family:var(--font-mono)}
+.hero h1{font-size:clamp(1.8rem,5vw,2.8rem);margin:.4rem 0;background:linear-gradient(135deg,var(--accent-soft),var(--accent));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p.lead{color:var(--text-dim);font-size:1.1rem;margin:.2rem 0 1.5rem}
+.btn{display:inline-block;padding:.65rem 1.3rem;border-radius:8px;font-weight:600;text-decoration:none;margin:.25rem}
+.btn.solid{background:var(--accent);color:#111}
+.btn.solid:hover{color:#111;filter:brightness(1.1)}
+.btn.outline{border:1px solid var(--accent);color:var(--accent-soft)}
+.hero-shot{margin:2rem auto 0;display:flex;gap:.75rem;justify-content:center;flex-wrap:wrap}
+.hero-shot img{width:min(30%,220px);min-width:140px;border-radius:10px;border:1px solid var(--border)}
+section{padding:2.2rem 0;border-top:1px solid var(--border)}
+section h2{font-size:1.4rem;margin:0 0 1rem}
+section h2::before{content:"// ";color:var(--dim-accent)}
+h3{font-size:1rem;color:var(--accent-soft);margin:1.6rem 0 .5rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:1rem}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:1.1rem 1.25rem}
+.panel h3{margin-top:0}
+.callout{border-left:3px solid var(--accent);background:var(--panel);padding:.9rem 1.2rem;border-radius:0 8px 8px 0;margin:1rem 0}
+.callout.warn{border-left-color:#e5534b}
+table{width:100%;border-collapse:collapse;margin:1rem 0;font-size:.93rem}
+th,td{border-bottom:1px solid var(--border);padding:.5rem .7rem;text-align:left;vertical-align:top}
+th{font-family:var(--font-mono);font-size:.75rem;text-transform:uppercase;color:var(--dim-accent)}
+.table-scroll{overflow-x:auto}
+.steps{list-style:none;padding:0;counter-reset:step}
+.step{display:flex;gap:1rem;margin-bottom:1rem}
+.step::before{counter-increment:step;content:counter(step);flex:0 0 2rem;height:2rem;border-radius:50%;background:var(--card-2);border:1px solid var(--dim-accent);color:var(--accent);display:flex;align-items:center;justify-content:center;font-family:var(--font-mono)}
+.step > div{flex:1;min-width:0}
+figure{margin:0}
+figure img{width:100%;border-radius:8px;border:1px solid var(--border);display:block}
+figcaption{font-size:.8rem;color:var(--text-dim);margin-top:.4rem;font-family:var(--font-mono)}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:1rem;margin:1rem 0}
+.tag{font-family:var(--font-mono);font-size:.7rem;border:1px dashed var(--text-dim);color:var(--text-dim);border-radius:999px;padding:.05rem .5rem;white-space:nowrap}
+details summary{cursor:pointer;color:var(--accent-soft);font-weight:600}
+.footer{text-align:center;margin-top:30px;padding:20px 0 40px;border-top:1px solid var(--border)}
+.footer-links{display:flex;justify-content:center;gap:50px;margin-bottom:24px;flex-wrap:wrap}
+.footer-link{display:flex;flex-direction:column;align-items:center;text-decoration:none;color:var(--text-dim);transition:all .3s ease}
+.footer-link:hover{color:var(--accent);transform:translateY(-2px)}
+.footer-link svg{width:32px;height:32px;margin-bottom:6px;fill:currentColor}
+.footer-link span{font-family:var(--font-mono);font-size:.65rem;text-transform:lowercase}
+.footer-logo{height:36px;width:auto}
+.footer-tagline{font-size:.7rem;color:var(--text-dim);margin-top:6px}
+.footer-version{font-family:var(--font-mono);font-size:.65rem;color:var(--text-dim);margin-top:8px}
+</style>
+</head>
+<body>
+
+<nav class="top"><div class="wrap">
+  <a href="#about">about</a><a href="#hardware">hardware</a><a href="#flashing">flashing</a><a href="#first-run">first run</a>
+  <a href="#screens">screens</a><a href="#settings">settings</a><a href="#console">serial console</a>
+  <a href="#troubleshooting">troubleshooting</a><a href="#architecture">architecture</a><a href="#links">links</a>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <div class="eyebrow">manual</div>
+  <h1>dpx_cyd_wled_remote</h1>
+  <p class="lead">Touch remote for WLED lights on a CYD</p>
+  <a class="btn solid" href="#flashing">Flash it</a>
+  <a class="btn outline" href="https://github.com/dubpixel/dpx_cyd_wled_remote">GitHub repo</a>
+  <div class="hero-shot">
+    <img src="img/home.png" alt="Light tab: effect name, brightness and power, filled with the light's own colours">
+    <img src="img/color.png" alt="Color tab: colour wheel, three colour slots and swatches">
+    <img src="img/presets.png" alt="Presets tab: two-column list of the light's presets">
+  </div>
+  <p class="eyebrow" style="margin-top:.8rem">screens captured from the simulator, not photos of a device</p>
+</div></header>
+
+<main class="wrap">
+
+<section id="about">
+  <h2>What it is</h2>
+  <p>A touch remote for <a href="https://kno.wled.ge">WLED</a> lights that runs on the Sunton ESP32-2432S028R
+  ("Cheap Yellow Display"). The screen shows what the LEDs are doing, live. The interface takes its accent colour
+  from the light, the brightness slider is filled with the real pixels, and when you leave it alone it turns into an ambient glow.
+  It is written against the WLED 0.15.3 source.</p>
+  <div class="grid">
+    <div class="panel"><h3>Finds lights itself</h3>Discovery by mDNS, WLED's own broadcast, and the lights those know about. You can also add one by IP.</div>
+    <div class="panel"><h3>Full control</h3>Power, brightness, colour wheel, three colour slots, white and warmth sliders on lights that have them. All effects with their own named sliders, all palettes drawn as they look, presets and playlists.</div>
+    <div class="panel"><h3>Segments</h3>Control all of them or one at a time. Matrix lights show as a matrix.</div>
+    <div class="panel"><h3>Quick actions</h3>Swipe the light on the home tab for the next preset. The moon starts a 60 minute fade. All on / all off across every light.</div>
+    <div class="panel"><h3>Stays in step</h3>Follows changes made from the WLED app or another remote.</div>
+    <div class="panel"><h3>Extras</h3>The RGB LED on the back glows with the light. Optional tap sound, dimming in the dark, flipped screen.</div>
+  </div>
+  <div class="callout"><strong>Status.</strong> The firmware passes its simulator and QEMU tests and first ran on a real CYD on 2026-12-24:
+  it boots, touch works, it joins Wi-Fi and finds WLED lights. Open hardware issues are tracked in
+  <a href="https://github.com/dubpixel/dpx_cyd_wled_remote/issues">GitHub issues</a>. Sound playback and a long idle run
+  are still to be checked on the glass.</div>
+</section>
+
+<section id="hardware">
+  <h2>Hardware and the four display variants</h2>
+  <div class="table-scroll"><table>
+    <tr><th>Spec</th><th>Value</th></tr>
+    <tr><td>Board</td><td>Sunton ESP32-2432S028R / ESP32-2432S028Rv2</td></tr>
+    <tr><td>MCU</td><td>ESP32-WROOM-32, 240 MHz dual-core</td></tr>
+    <tr><td>Display</td><td>240&times;320 ST7789 or ILI9341, SPI</td></tr>
+    <tr><td>Touch</td><td>XPT2046 resistive, on its own SPI bus</td></tr>
+    <tr><td>Flash / RAM</td><td>4 MB (<code>huge_app.csv</code>: 3 MB app / 1 MB SPIFFS) / about 200 KB usable</td></tr>
+  </table></div>
+  <p>The same board number ships with different display chips and sometimes a different backlight pin.
+  Pick the PlatformIO environment that matches yours:</p>
+  <div class="table-scroll"><table>
+    <tr><th>Environment</th><th>Driver</th><th>Backlight</th><th>When to use</th></tr>
+    <tr><td><code>cyd_st7789</code> (default)</td><td>ST7789</td><td>GPIO 21</td><td>Most units sold 2024+</td></tr>
+    <tr><td><code>cyd_ili9341</code></td><td>ILI9341_2</td><td>GPIO 21</td><td>Pre-2024 / older boards</td></tr>
+    <tr><td><code>cyd_st7789_bl27</code></td><td>ST7789</td><td>GPIO 27</td><td>Some "2USB" / R2 variants</td></tr>
+    <tr><td><code>cyd_ili9341_bl27</code></td><td>ILI9341_2</td><td>GPIO 27</td><td>Older "2USB" / R2 variants</td></tr>
+  </table></div>
+  <h3>Which one do I have?</h3>
+  <p>You cannot tell by looking. Flash <code>cyd_st7789</code>; the first boot runs a four-quadrant test (red, green, blue, yellow).</p>
+  <div class="table-scroll"><table>
+    <tr><th>What you see</th><th>Use</th></tr>
+    <tr><td>Clean quadrants, clean edges</td><td><code>cyd_st7789</code> was right</td></tr>
+    <tr><td>A band of static on the right or bottom edge</td><td><code>cyd_ili9341</code></td></tr>
+    <tr><td>Nothing, or a dark screen</td><td><code>cyd_st7789_bl27</code>, then <code>cyd_ili9341_bl27</code></td></tr>
+  </table></div>
+  <p>The test shows again any time from Settings &gt; Screen test, or with the serial command <code>test</code>.</p>
+  <details><summary>GPIO reference</summary>
+  <div class="table-scroll"><table>
+    <tr><th>Function</th><th>GPIO</th><th>Bus</th></tr>
+    <tr><td>Display CS / DC / RST</td><td>15 / 2 / -1 (RST tied to EN)</td><td>VSPI</td></tr>
+    <tr><td>Display MOSI / SCLK / MISO</td><td>13 / 14 / 12</td><td>VSPI</td></tr>
+    <tr><td>Display backlight</td><td>21 or 27, per variant</td><td>PWM</td></tr>
+    <tr><td>Touch SCLK / MISO / MOSI / CS</td><td>25 / 39 / 32 / 33</td><td>HSPI (separate bus)</td></tr>
+    <tr><td>Touch IRQ</td><td>36</td><td>-</td></tr>
+    <tr><td>RGB LED R / G / B</td><td>4 / 16 / 17, active LOW</td><td>-</td></tr>
+    <tr><td>Speaker</td><td>26 (onboard amp to the 2-pin <code>SPEAK</code> JST)</td><td>DAC2 / LEDC</td></tr>
+    <tr><td>LDR</td><td>34</td><td>ADC</td></tr>
+  </table></div>
+  <p style="color:var(--text-dim);font-size:.85rem">The project notes list an SD card slot on GPIO 5 sharing the display bus; that is unverified, so check a schematic before using the slot.</p>
+  </details>
+</section>
+
+<section id="flashing">
+  <h2>Flashing</h2>
+  <div class="callout warn"><strong>Upload at 460800 baud.</strong> At 921600 the CH340 on the bench board fails with
+  "Invalid head of packet". The repo's <code>platformio.ini</code> still says 921600, so pass the slower speed per command (see below).</div>
+  <h3>From source, with PlatformIO</h3>
+  <pre><code>pio run -e cyd_st7789 --target upload</code></pre>
+  <p>Swap the environment for your board variant. To override the speed without editing the repo, point a scratch ini at it:</p>
+  <pre><code># scratch.ini
+[platformio]
+extra_configs = /path/to/dpx_cyd_wled_remote/platformio.ini
+
+[env:cyd_st7789]
+upload_speed = 460800</code></pre>
+  <pre><code>pio run -c scratch.ini -e cyd_st7789 -t upload --upload-port /dev/cu.usbserial-XXXX</code></pre>
+  <p>A normal upload keeps saved settings. Every build prints the firmware version first, read from the <code>VERSION</code> file.</p>
+  <h3>From a merged image, with esptool</h3>
+  <p>After <code>pio run</code>, <code>python3 tools/package.py</code> writes one file per built variant into <code>dist/</code>,
+  named <code>dpx_cyd_wled_remote-&lt;env&gt;-vX.Y.Z.bin</code>. Flash it at address 0:</p>
+  <pre><code>pip install esptool
+esptool.py --chip esp32 --baud 460800 write_flash 0x0 dist/dpx_cyd_wled_remote-cyd_st7789-*.bin</code></pre>
+  <p><strong>This erases saved settings.</strong> Check the <a href="https://github.com/dubpixel/dpx_cyd_wled_remote/releases">releases page</a> for prebuilt files.</p>
+  <h3>Before you flash</h3>
+  <ul>
+    <li>Use a USB cable that carries data.</li>
+    <li>Make sure no serial monitor or script still has the port open.</li>
+    <li>Never flash the <code>qemu</code> environment; it is the ST7789 build with the radio compiled out, for emulation only.</li>
+  </ul>
+</section>
+
+<section id="first-run">
+  <h2>First run</h2>
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));align-items:start">
+    <ol class="steps" style="grid-column:span 1;margin:0">
+      <li class="step"><div><strong>Power on.</strong> The first boot shows the four-quadrant display test.</div></li>
+      <li class="step"><div><strong>Type your Wi-Fi name.</strong> A fresh unit opens on the keyboard for the network name. Scan is on demand, not automatic. The network must be 2.4 GHz.</div></li>
+      <li class="step"><div><strong>Type the password</strong>, then tap Next.</div></li>
+      <li class="step"><div><strong>Pick a light.</strong> If it finds one light it connects straight away; otherwise you choose from a list. Use <em>Add by IP</em> if yours does not appear.</div></li>
+    </ol>
+    <figure><img src="img/firstrun.png" alt="The on-screen keyboard asking for a network name"><figcaption>first-run keyboard</figcaption></figure>
+  </div>
+  <p>If taps land in the wrong place, use Settings &gt; Calibrate touch.</p>
+</section>
+
+<section id="screens">
+  <h2>Screens and controls</h2>
+  <p>The tabs along the bottom are <strong>Light, Color, Effects, Palettes</strong> and <strong>Presets</strong>.
+  Tap the light's name at the top left to switch lights, turn everything on or off, or open Settings.</p>
+  <div class="shots">
+    <figure><img src="img/home.png" alt="Light tab" loading="lazy"><figcaption>Light: power, brightness, current effect and palette. Swipe for the next preset; the moon starts a 60 minute fade.</figcaption></figure>
+    <figure><img src="img/color.png" alt="Color tab" loading="lazy"><figcaption>Color: wheel, three colour slots, swatches.</figcaption></figure>
+    <figure><img src="img/effects.png" alt="Effects tab" loading="lazy"><figcaption>Effects: every effect, with its own named sliders.</figcaption></figure>
+    <figure><img src="img/palettes.png" alt="Palettes tab" loading="lazy"><figcaption>Palettes: drawn as they look.</figcaption></figure>
+    <figure><img src="img/presets.png" alt="Presets tab" loading="lazy"><figcaption>Presets and playlists.</figcaption></figure>
+  </div>
+  <h3>Lights list</h3>
+  <p>From the light's name: <em>Search</em> looks for lights again, each row has its own power switch, and the buttons at the bottom are
+  <em>All off</em>, <em>All on</em> and <em>Add by IP</em>. The slider icon at the top right opens Settings.</p>
+  <h3>Ambient mode</h3>
+  <p>After a period of no touch (set in Settings) the screen turns into an ambient glow of the light.</p>
+</section>
+
+<section id="settings">
+  <h2>Settings</h2>
+  <div class="table-scroll"><table>
+    <tr><th>Row</th><th>What it does</th></tr>
+    <tr><td>Wi-Fi</td><td>Shows the saved network; tap to choose another.</td></tr>
+    <tr><td>Ambient mode after</td><td>Cycles 15 sec, 45 sec, 2 min, 10 min, Never.</td></tr>
+    <tr><td>Back light follows LEDs</td><td>The RGB LED on the back glows with the light.</td></tr>
+    <tr><td>Tap sound</td><td>Click on touch.</td></tr>
+    <tr><td>Dim in the dark</td><td>Dims the backlight using the onboard light sensor.</td></tr>
+    <tr><td>Flip screen</td><td>Turns the display 180&deg;.</td></tr>
+    <tr><td>Calibrate touch</td><td>Wizard that asks you to press targets. It rejects readings that don't line up ("That didn't line up"), and a bad stored calibration is ignored at boot so touch recovers.</td></tr>
+    <tr><td>Screen test</td><td>Shows the four-quadrant test again.</td></tr>
+    <tr><td>Version</td><td>Shows the firmware version; tap to see the board's IP address.</td></tr>
+  </table></div>
+  <div class="grid">
+    <figure><img src="img/settings.png" alt="Settings, top of list" loading="lazy"><figcaption>Settings, top</figcaption></figure>
+    <figure><img src="img/settings2.png" alt="Settings, scrolled to Flip screen, Calibrate touch, Screen test and Version" loading="lazy"><figcaption>Settings, scrolled</figcaption></figure>
+  </div>
+  <h3>Hidden sound page</h3>
+  <p>Tap <strong>Version</strong> three times quickly to open a hidden sound page (an easter egg; it needs a speaker on the <code>SPEAK</code> connector).
+  Sound playback is still to be checked on a real unit.</p>
+</section>
+
+<section id="console">
+  <h2>Serial console</h2>
+  <p>The board answers simple commands on its USB serial port at 115200 baud, so a script can see the screen and press it.
+  The desktop simulator answers the same commands. <code>tools/cyd.py</code> is a client for it.</p>
+  <div class="table-scroll"><table>
+    <tr><th>Command</th><th>Does</th></tr>
+    <tr><td><code>state</code></td><td>Print the current state as JSON.</td></tr>
+    <tr><td><code>shot</code></td><td>Send a screenshot, re-rendered from state.</td></tr>
+    <tr><td><code>tap X Y</code></td><td>Press the screen at a point.</td></tr>
+    <tr><td><code>drag X1 Y1 X2 Y2 MS</code></td><td>Drag between two points over MS milliseconds.</td></tr>
+    <tr><td><code>wifi SSID&lt;tab&gt;PASS</code></td><td>Join a network.</td></tr>
+    <tr><td><code>light IP</code></td><td>Add a light by address.</td></tr>
+    <tr><td><code>sound NAME</code></td><td>Play a sound.</td></tr>
+    <tr><td><code>cal</code> / <code>cal reset</code></td><td>Show the stored touch calibration / clear it.</td></tr>
+    <tr><td><code>s</code></td><td>Health status dump.</td></tr>
+    <tr><td><code>help</code></td><td>List the commands.</td></tr>
+  </table></div>
+  <pre><code>pip install pillow pyserial
+python3 tools/cyd.py --port auto state shot:now.png tap:96,218 wait:0.5 shot:color.png</code></pre>
+  <p><code>shot</code> shows what the firmware thinks it drew, so it cannot reveal a wrong display driver. That needs eyes or a camera.
+  Normal boot output runs <code>=== BOOT START ===</code> to <code>=== BOOT SUCCESS ===</code>, then an <code>[ALIVE]</code> line every 10 s and <code>[PERF]</code> every minute.</p>
+  <h3>Try it without a board</h3>
+  <pre><code>make -C sim
+python3 tools/cyd.py --sim wait:2.5 state shot:home.png</code></pre>
+  <p>The screenshots on this page were made that way.</p>
+</section>
+
+<section id="troubleshooting">
+  <h2>Troubleshooting</h2>
+  <div class="grid">
+    <div class="panel"><h3>Blank or dark screen</h3>Wrong backlight pin. Try <code>cyd_st7789_bl27</code>, then <code>cyd_ili9341_bl27</code>.</div>
+    <div class="panel"><h3>Static band on the right or bottom edge</h3>Wrong display driver. Switch to <code>cyd_ili9341</code> and reflash.</div>
+    <div class="panel"><h3>Touch is off</h3>Run Settings &gt; Calibrate touch. If taps have become unusable, send <code>cal reset</code> over serial to clear the stored calibration.</div>
+    <div class="panel"><h3>Upload fails</h3>"Invalid head of packet" means the speed is too high: upload at 460800. Also check the cable carries data and that no monitor or script holds the port.</div>
+    <div class="panel"><h3>No Wi-Fi</h3>The CYD joins <strong>2.4 GHz</strong> only. Check the name and password; Scan is on demand.</div>
+    <div class="panel"><h3>No lights found</h3>The remote and the light must be on the same network. Use Add by IP, or <code>light IP</code> over serial.</div>
+    <div class="panel"><h3>Something looks stale</h3>Painting can be slow on busy screens. <code>[SLOW]</code> and <code>[WIFI]</code> serial lines show where the time goes.</div>
+  </div>
+  <p>Known open items (Wi-Fi scan reliability, keyboard layout, speaker interference, setup from a phone) are tracked in
+  <a href="https://github.com/dubpixel/dpx_cyd_wled_remote/issues">issues</a>.</p>
+</section>
+
+<section id="architecture">
+  <h2>Architecture overview</h2>
+  <p>Everything that is not hardware lives in <code>lib/core</code> and has no Arduino dependency. The same files build for the ESP32
+  and for the desktop simulator, so the tests exercise the shipping code.</p>
+  <div class="table-scroll"><table>
+    <tr><th>Module</th><th>Role</th></tr>
+    <tr><td><code>gfx</code></td><td>Strip renderer: 320&times;24 RGB565 buffer, anti-aliased shapes and text</td></tr>
+    <tr><td><code>json_sax</code></td><td>Streaming JSON parser in constant memory; never buffers a response</td></tr>
+    <tr><td><code>model</code></td><td>WLED state; edits show at once, are held 1600 ms, and are merged (70 ms)</td></tr>
+    <tr><td><code>net</code></td><td>Non-blocking HTTP, WebSocket and UDP on BSD sockets, single threaded</td></tr>
+    <tr><td><code>app</code></td><td>Discovery, connection, asset loading, settings</td></tr>
+    <tr><td><code>ui</code></td><td>Every screen; draws into whatever strip it is given</td></tr>
+    <tr><td><code>sound</code></td><td>Note tables, tune timing and fart synth for the hidden sound page</td></tr>
+    <tr><td><code>console</code></td><td>The serial protocol above</td></tr>
+    <tr><td><code>platform.h</code></td><td>The only door to hardware: clock, NVS, Wi-Fi, mDNS, LEDs, touch</td></tr>
+  </table></div>
+  <p><code>src/</code> is the ESP32 side (loop, display push, touch task); <code>sim/</code> is the desktop side of <code>platform.h</code>.
+  Touch is sampled in its own task so a full repaint cannot miss a quick tap.</p>
+  <h3>Tests</h3>
+  <div class="table-scroll"><table>
+    <tr><th>Checked</th><th>How</th></tr>
+    <tr><td>UI, WLED protocol, reconnects, setup</td><td>Scripted end to end tests against fake WLED lights, also under ASan + UBSan</td></tr>
+    <tr><td>Parser and drawing</td><td>Unit checks, including rounds of corrupted input</td></tr>
+    <tr><td>The ESP32 firmware boots, draws and responds</td><td>Espressif's QEMU, with the radio compiled out</td></tr>
+    <tr><td>All four board variants</td><td>They compile</td></tr>
+  </table></div>
+  <p>See <a href="https://github.com/dubpixel/dpx_cyd_wled_remote/blob/main/AGENTS.md">AGENTS.md</a> and
+  <a href="https://github.com/dubpixel/dpx_cyd_wled_remote/blob/main/doc/HANDOFF.md">doc/HANDOFF.md</a> for the rules that keep it working and the bench notes.</p>
+</section>
+
+<section id="links">
+  <h2>Links</h2>
+  <ul>
+    <li><a href="https://github.com/dubpixel/dpx_cyd_wled_remote">Source repository</a></li>
+    <li><a href="https://github.com/dubpixel/dpx_cyd_wled_remote/releases">Releases</a></li>
+    <li><a href="https://github.com/dubpixel/dpx_cyd_wled_remote/issues">Issues</a> and <a href="https://github.com/dubpixel/dpx_cyd_wled_remote/issues/new?labels=enhancement&template=feature-request---.md">feature requests</a></li>
+    <li><a href="https://github.com/dubpixel/dpx_cyd_wled_remote/blob/main/CHANGELOG.md">Changelog</a></li>
+    <li><a href="https://github.com/wled/WLED">WLED</a> and the <a href="https://github.com/jpt/barlow">Barlow</a> typeface</li>
+  </ul>
+  <p style="color:var(--text-dim);font-size:.85rem">Built with PlatformIO + Arduino (ESP32), TFT_eSPI and XPT2046_Touchscreen. Released under the Unlicense; the font and the WLED test data keep their own licences.</p>
+</section>
+
+</main>
+
+<div class="wrap">
+<footer class="footer">
+  <!-- ========== FOOTER LINKS - EDIT URLs HERE ========== -->
+  <div class="footer-links">
+    <a href="https://github.com/dubpixel/dpx_cyd_wled_remote" class="footer-link" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
+      <span>github</span>
+    </a>
+    <a href="https://github.com/dubpixel/dpx_cyd_wled_remote/issues" class="footer-link" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
+      <span>issues</span>
+    </a>
+    <a href="https://github.com/dubpixel/dpx_cyd_wled_remote/releases" class="footer-link" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>
+      <span>releases</span>
+    </a>
+  </div>
+  <!-- ================================================== -->
+  <a href="https://www.dubpixel.tv" target="_blank" rel="noopener" title="dubpixel.tv">
+    <img src="img/logo.png" alt="dubpixel" class="footer-logo">
+  </a>
+  <div class="footer-tagline">making strange things daily</div>
+  <div class="footer-version">dpx_cyd_wled_remote v0.4.6</div>
+</footer>
+</div>
+
+</body>
+</html>
