@@ -224,7 +224,8 @@ esptool.py --chip esp32 --baud 460800 write_flash 0x0 dist/dpx_cyd_wled_remote-c
     <figure><img src="img/color.png" alt="Color tab" loading="lazy"><figcaption>Color: wheel, three colour slots, swatches.</figcaption></figure>
     <figure><img src="img/effects.png" alt="Effects tab" loading="lazy"><figcaption>Effects: every effect, with its own named sliders.</figcaption></figure>
     <figure><img src="img/palettes.png" alt="Palettes tab" loading="lazy"><figcaption>Palettes: drawn as they look.</figcaption></figure>
-    <figure><img src="img/presets.png" alt="Presets tab" loading="lazy"><figcaption>Presets and playlists.</figcaption></figure>
+    <figure><img src="img/presets.png" alt="Presets tab" loading="lazy"><figcaption>Presets and playlists. The first tile, <strong>Save current</strong>, saves the light's present state as a new preset.</figcaption></figure>
+    <figure><img src="img/preset-name.png" alt="Naming a new preset on the keyboard" loading="lazy"><figcaption>Name it (the current effect name is filled in) and tap Save. It takes the lowest free slot and never overwrites an existing preset.</figcaption></figure>
   </div>
   <h3>Lights list</h3>
   <p>From the light's name: <em>Search</em> looks for lights again, each row has its own power switch, and the buttons at the bottom are
@@ -364,7 +365,7 @@ python3 tools/cyd.py --sim wait:2.5 state shot:home.png</code></pre>
     <img src="img/logo.png" alt="dubpixel" class="footer-logo">
   </a>
   <div class="footer-tagline">making strange things daily</div>
-  <div class="footer-version">dpx_cyd_wled_remote v0.4.6</div>
+  <div class="footer-version">dpx_cyd_wled_remote v0.5.0</div>
 </footer>
 </div>
 

@@ -13,10 +13,11 @@ entries as they get answered.
 - 0.4.4 repaints the Wi-Fi list when a scan finishes, reports a failed scan, hides Scan while joined
   and has louder clicks. 0.4.5 makes Calibrate touch work with Flip screen on and ignores a bad
   saved calibration at boot (issue #9).
+- 0.5.0 adds "Save current" on the Presets screen (PR #14): saves the light's state as a new preset in the lowest free slot, never overwriting. The owner ran it on the board and reports it seems good. The manual is at `site/`, published by `.github/workflows/pages.yml` (Pages source: GitHub Actions).
 - 0.4.5 is on `main` (PRs #5, #6, #8, #10). The owner reports it has run for about a day with touch
   and the keyboard fine. That report is the only evidence: the serial log of that run was not kept
   (the log bridge was not running), and `/dev/cu.usbserial-10` has since carried other firmware.
-- Still to check on the glass: the louder sounds, the scan list after a scan while not joined, an hour
+- Still to check on the glass: a save with a nearly full preset list, the louder sounds, the scan list after a scan while not joined, an hour
   idle with `[ALIVE]` logged. See Open.
 
 ## The bench setup (2026-12-24)
