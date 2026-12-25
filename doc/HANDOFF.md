@@ -81,8 +81,7 @@ writing a merged image from `tools/package.py` at 0x0 wipes them.
 
 ## Open
 
-Five issues open: #1 scan list (fixed, unconfirmed on glass), #2 keyboard (Cancel next to Shift on the Wi-Fi
-and IP keyboards), #3 config AP + web page, #4 speaker interference, #7 Home animation CPU.
+Open: #3 config AP + web page, #4 speaker interference, #7 Home animation CPU, #17 license decision. #1 (scan list) and #2 (keyboard) were closed by the owner as good; Cancel still sits next to Shift on the Wi-Fi and IP keyboards.
 
 - Issue #1: Wi-Fi scan. Fixed in 0.4.4 (repaint, failed-scan message), not yet confirmed on the glass
   because Scan is hidden while joined. Scan while joined fails here (returns -2) and drops the light.
