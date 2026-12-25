@@ -13,11 +13,13 @@ entries as they get answered.
 - 0.4.4 repaints the Wi-Fi list when a scan finishes, reports a failed scan, hides Scan while joined
   and has louder clicks. 0.4.5 makes Calibrate touch work with Flip screen on and ignores a bad
   saved calibration at boot (issue #9).
-- Releases: **v0.4.6** is the stable release (everything up to the manual site, no preset saving).
-  **v0.5.0-beta.1** is a pre-release of 0.5.0 (adds Save current); it becomes v0.5.0 once tested
-  longer. The old tags v0.4.5 and v0.5.0 sit on version-bump commits before their fixes/features, so
-  they were not used for releases (v0.5.0 was removed from GitHub). Release images are merged
-  images for the four display variants: flashing one at 0x0 wipes saved settings (Wi-Fi, calibration).
+- Releases (all MIT from v0.4.7 on): **v0.4.7** is the stable release (the 0.4.6 code plus the MIT license,
+  built from branch `release/0.4.x`, not from `main`). **v0.5.0-beta.2** is the pre-release of 0.5.0 (adds
+  Save current) and becomes v0.5.0 once tested longer. v0.4.6 and v0.5.0-beta.1 were published under the
+  Unlicense by mistake (the project began as a cloud project, not from `dpx_newProject`, so it inherited the
+  template's Unlicense; issue #17) and are marked superseded. Old commits and those two releases stay under
+  the Unlicense. Release images are merged images for the four display variants: flashing one at 0x0 wipes
+  saved settings (Wi-Fi, calibration). The tags v0.4.5 and v0.5.0 were not used for releases.
 - The repo is public (2026-12-25). README tagline: "in case you dont like your phone".
 - 0.5.0 adds "Save current" on the Presets screen (PR #14): saves the light's state as a new preset in the lowest free slot, never overwriting. The owner ran it on the board and reports it seems good. The manual is at `site/`, published by `.github/workflows/pages.yml` (Pages source: GitHub Actions).
 - 0.4.5 is on `main` (PRs #5, #6, #8, #10). The owner reports it has run for about a day with touch
