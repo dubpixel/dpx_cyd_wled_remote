@@ -33,7 +33,7 @@ class Light:
             "5": dict(playlist=dict(ps=[1, 2, 3], dur=[100, 100, 100], transition=7, repeat=0, end=0, r=0), on=True, n="Evening loop"),
             "7": dict(on=True, bri=40, seg=[dict(id=0, fx=0, col=[[60, 0, 255], [], []])], n="Caf\u00e9 bleu"),
             "9": {}, "12": dict(on=True, bri=128, seg=[dict(id=0, fx=66, pal=35)], ql="F", n="Fire \"real\" one")})
-        s.ws, s.live, s.log, s.bcast, s.down = set(), None, [], None, False
+        s.ws, s.live, s.log, s.bcast, s.down, s.saves = set(), None, [], None, False, []
     def info(s):
         i = dict(ver="0.15.3", vid=2508020, cn="Kosen", release="ESP32", leds=dict(count=s.leds, pwr=470, fps=42, maxpwr=850, maxseg=32, bootps=0, seglc=[s.lc] * len(s.st["seg"]), lc=s.lc, rgbw=bool(s.lc & 2), wv=s.lc & 2, cct=s.lc & 4),
             str=False, name=s.name, udpport=21324, live=False, liveseg=-1, lm="", lip="", ws=len(s.ws), fxcount=187, palcount=71, cpalcount=0, maps=[dict(id=0)],
@@ -61,7 +61,29 @@ class Light:
                 if "playlist" in p: st["pl"] = r["ps"]; p = s.presets[str(p["playlist"]["ps"][0])]
                 s.apply(p, True); st["ps"] = r["ps"]; return True
         if json.dumps(st) != before and not preset: st["ps"] = -1
-        return json.dumps(st) != before
+        changed = json.dumps(st) != before
+        if not preset: s.presetCommands(r)
+        return changed
+    # ── psave / pdel (json.cpp deserializeState -> presets.cpp savePreset / deletePreset) ──
+    # No "o" key = snapshot the live state (ib: include brightness, sb: include segment bounds). With "o" the
+    # API object itself is stored. Names are cut to 32 bytes, an unnamed save is "Preset N". A save bumps
+    # fs.pmt and, like the real thing, does NOT by itself broadcast state.
+    def presetCommands(s, r):
+        n = r.get("psave", 0)
+        if isinstance(n, int) and 0 < n < 251:
+            name = (r["n"] if isinstance(r.get("n"), str) else "Preset %d" % n).encode()[:32].decode(errors="ignore")
+            if "o" in r:
+                p = {k: v for k, v in r.items() if k not in ("o", "v", "time", "error", "psave")}; p.setdefault("n", name)
+            else:
+                st = s.st; p = dict(on=st["on"])
+                if r.get("ib"): p["bri"] = st["bri"]
+                keep = ("fx", "sx", "ix", "pal", "c1", "c2", "c3", "col", "on", "bri", "cct")
+                p["seg"] = [dict({"id": g["id"]}, **({"start": g["start"], "stop": g["stop"]} if r.get("sb") else {}), **{k: g[k] for k in keep if k in g}) for g in st["seg"]]
+                p["n"] = name
+            if isinstance(r.get("ql"), str): p["ql"] = r["ql"][:8]
+            s.presets[str(n)] = p; s.pmt += 1; s.saves.append(n)
+        d = r.get("pdel", 0)
+        if isinstance(d, int) and 0 < d < 251 and str(d) in s.presets: s.presets[str(d)] = {}; s.pmt += 1
     def seg(s, g, e):
         for i, c in enumerate(e.get("col", [])[:3]):
             if isinstance(c, list) and c: v = (c + [0, 0, 0, 0])[:4]; g["col"][i] = v if s.lc & 2 else v[:3]

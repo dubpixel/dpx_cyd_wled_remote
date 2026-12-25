@@ -71,6 +71,25 @@ static void commands() {
   std::string n = S0; n.replace(n.find("\"sel\":true"), 10, "\"sel\":false"); Model k; feed(k, STATE(n.c_str()), 1); k.setPal(2, 5); EQ(k.takeCommand(), "{\"seg\":{\"id\":0,\"pal\":2}}");
 }
 
+static void presetSave() {
+  Model m; feed(m, STATE(S0), 1);
+  // Free slot: the lowest one the list doesn't hold. {} (deleted) entries are not in the list at all.
+  PresetReader p; std::string j = "{\"0\":{},\"1\":{\"on\":true},\"2\":{},\"3\":{\"on\":true}}";
+  CHECK(p.feed(j.data(), j.size()) && p.done()); m.presetNames.swap(p.names); m.presets.swap(p.list); m.finishPresets();
+  CHECK(m.firstFreePreset() == 2); CHECK(m.hasPreset(3) && !m.hasPreset(2));
+  // Saving sends its own psave message; an edit made first goes out before it, so it is in the snapshot.
+  m.savePreset(2, "Sunset \"x\" \\"); CHECK(m.commandPending());
+  m.setBri(77, 10); EQ(m.takeCommand(), "{\"bri\":77}");
+  EQ(m.takeCommand(), "{\"psave\":2,\"n\":\"Sunset \\\"x\\\" \\\\\",\"ib\":true,\"sb\":true}");
+  EQ(m.takeCommand(), ""); CHECK(!m.commandPending());
+  m.savePreset(9, "0123456789012345678901234567890123456789"); EQ(m.takeCommand(), "{\"psave\":9,\"n\":\"01234567890123456789012345678901\",\"ib\":true,\"sb\":true}");
+  // A full light has no free slot.
+  std::string all = "{"; for (int i = 1; i <= 250; i++) { if (i > 1) all += ","; all += "\"" + std::to_string(i) + "\":{\"on\":true}"; } all += "}";
+  PresetReader q; CHECK(q.feed(all.data(), all.size()) && q.done()); m.presetNames.swap(q.names); m.presets.swap(q.list); m.finishPresets();
+  CHECK(m.presets.size() == 250 && m.firstFreePreset() == 0);
+  m.clear(); CHECK(!m.presetsKnown && !m.commandPending());
+}
+
 static void holds() {
   Model m; feed(m, STATE(S0), 1); m.setBri(200, 1000); m.setPal(9, 1000);
   feed(m, STATE(S0), 1500); CHECK(m.st.bri == 200 && m.cur().pal == 9);       // stale echo can't yank the slider back
@@ -168,4 +187,4 @@ static void touchcal_rules() {
   CHECK(!touchcal::fromRaw(skew, 320, 240, 24, v));
 }
 
-int main() { touchcal_rules(); sounds(); json(); commands(); holds(); assets(); live(); drawing(); wifi_scan(); printf("%d checks, %d failed\n", checks, fails); return fails != 0; }
+int main() { touchcal_rules(); sounds(); json(); commands(); presetSave(); holds(); assets(); live(); drawing(); wifi_scan(); printf("%d checks, %d failed\n", checks, fails); return fails != 0; }
