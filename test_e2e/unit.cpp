@@ -9,9 +9,15 @@
 #include <math.h>
 #include "net.h"
 #include "platform.h"
+#include "app.h"
+#include "ui.h"
 #include <stdarg.h>
-namespace plat { uint32_t ms() { return 1; } void log(const char *, ...) {} std::string kvGet(const char *) { return ""; } void kvSet(const char *, const std::string &) {}
-WifiState wifiState() { return WIFI_OFF; } void wifiJoin(const std::string &, const std::string &) {} void wifiScanStart() {} bool wifiScanDone(std::vector<Ap> &) { return false; }
+namespace plat { static uint32_t nowMs = 1; static WifiState wifiNow = WIFI_OFF; static int scanLeft = -1, scanStarts = 0; static bool scanFail = false;   // knobs for the Wi-Fi screen test
+uint32_t ms() { return nowMs; } void log(const char *, ...) {} std::string kvGet(const char *) { return ""; } void kvSet(const char *, const std::string &) {}
+WifiState wifiState() { return wifiNow; } void wifiJoin(const std::string &, const std::string &) {}
+void wifiScanStart() { scanLeft = 3; scanStarts++; }                  // results arrive on the 4th poll
+bool wifiScanFailed() { return scanFail; }
+bool wifiScanDone(std::vector<Ap> &o) { if (scanLeft < 0 || scanLeft-- > 0) return false; scanLeft = -1; o.clear(); if (!scanFail) { Ap a[] = {{"Studio 5G", -48, true}, {"Guest", -71, false}}; o.assign(a, a + 2); } return true; }
 std::string localIp() { return ""; } void mdnsStart() {} bool mdnsPoll(std::vector<Found> &) { return false; } void backlight(int) {} void rearLed(uint32_t) {} void click(bool) {} void sound(SoundId) {} SoundId soundPlaying() { return SND_NONE; } void soundVolume(int) {}
 int ambient() { return -1; } void flip(bool) {} void calibration(const std::string &) {} bool rawTouch(int &, int &) { return false; } void screenTest() {} void restart() {} }
 
@@ -121,4 +127,26 @@ static void sounds() {
   for (uint32_t s = 0; s < 40; s++) { Fart f(s * 7919); uint8_t v; int n = 0, lo = 255, hi = 0; while (n < 20000 && f.next(v, 3)) { n++; if (v < lo) lo = v; if (v > hi) hi = v; } if (n < 7199 || n > 12801 || lo > 90 || hi < 200) { CHECK(!"fart out of character"); break; } }
 }
 
-int main() { sounds(); json(); commands(); holds(); assets(); live(); drawing(); printf("%d checks, %d failed\n", checks, fails); return fails != 0; }
+// The panel as painted through dirty rectangles must equal a full redraw (what run.py's
+// nothing_stale_on_glass checks on the sim). Regression for issue #1: the list was sized before the
+// scan result arrived, so the repaint after the scan drew only the header and nothing repainted later.
+static void wifi_scan() {
+  static uint16_t buf[Ui::STRIP_PX], panel[UI_W * UI_H], full[UI_W * UI_H];
+  for (int mode = 0; mode < 2; mode++) {              // 0: scan finds networks, 1: scan fails
+    plat::scanFail = mode == 1; plat::wifiNow = plat::WIFI_OFF; plat::scanLeft = -1; plat::scanStarts = 0; plat::nowMs += 5000;
+    static App app; static Ui ui(app); if (mode == 0) { app.begin(); ui.begin(); }
+    auto paint = [&] { Rect r; while (ui.nextStrip(r)) { Gfx g(buf, r); ui.draw(g); for (int j = 0; j < r.h; j++) memcpy(panel + (r.y + j) * UI_W + r.x, buf + j * r.w, r.w * 2); } };
+    auto stale = [&] { Gfx g(full, Rect(0, 0, UI_W, UI_H)); ui.draw(g); int bad = 0; for (int i = 0; i < UI_W * UI_H; i++) bad += full[i] != panel[i]; return bad; };
+    auto step = [&] { plat::nowMs += 20; ui.tick(); paint(); };
+    ui.go(Ui::WIFI); step(); CHECK(stale() == 0);
+    plat::nowMs += 300; ui.touch(true, 300, 18); plat::nowMs += 60; ui.touch(false, 0, 0); step(); CHECK(plat::scanStarts == 1);   // tap Scan
+    for (int i = 0; i < 8; i++) { step(); CHECK(stale() == 0); }   // after every loop pass, including the pass after the scan lands
+    if (mode == 0) { CHECK(!ui.scanFailed()); } else CHECK(ui.scanFailed());
+  }
+  // Connected: scanning drops the light's connection, so the Scan corner is not offered and a tap there does nothing.
+  plat::wifiNow = plat::WIFI_UP; plat::scanStarts = 0; plat::nowMs += 5000;
+  static App app2; static Ui ui2(app2); app2.begin(); ui2.begin(); ui2.go(Ui::WIFI); ui2.tick();
+  plat::nowMs += 300; ui2.touch(true, 300, 18); plat::nowMs += 60; ui2.touch(false, 0, 0); ui2.tick(); CHECK(plat::scanStarts == 0);
+}
+
+int main() { sounds(); json(); commands(); holds(); assets(); live(); drawing(); wifi_scan(); printf("%d checks, %d failed\n", checks, fails); return fails != 0; }

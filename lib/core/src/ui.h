@@ -33,6 +33,7 @@ class Ui {
   void invalidate() { dirty_ = Rect(0, 0, UI_W, UI_H); }
   void go(Screen s);
   Screen screen() const { return scr_; }
+  bool scanFailed() const { return scanFailed_; }
   static const char *screenName(Screen s);
   bool animating() const { return touching_ || vel_ != 0 || scr_ == AMBIENT; }
 
@@ -71,7 +72,7 @@ class Ui {
   int  keyAt(int x, int y) const; Rect keyRect(int k) const; int keyCode(int k) const; int keyCount() const;
   void keyPress(int code);
 
-  std::vector<plat::Ap> aps_; bool scanning_;
+  std::vector<plat::Ap> aps_; bool scanning_, scanFailed_;
   int eggs_, vol_, sndSeen_; uint32_t eggAt_, sndAt_;    // the sound page is hidden behind Settings > Version
   int calStep_; int calRaw_[4][2]; bool calWait_;
   uint32_t stateSeen_, assetSeen_, devSeen_; bool onlineSeen_; std::string toastSeen_; int wifiSeen_; bool asleep_;

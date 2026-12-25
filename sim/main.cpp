@@ -7,6 +7,7 @@
 //               sockets. Speaks the same console protocol as the device, on stdio.
 // Usage:        make -C sim && python3 tools/cyd.py --sim state shot:home.png
 //   SIM_KV=dir      settings folder (default: in memory, i.e. a factory-fresh unit)
+//   SIM_SCAN_FAIL=1 Wi-Fi scans end with a failure and no networks
 //   SIM_WIFI=up     pretend Wi-Fi is already connected
 //   SIM_MDNS=ip,name,mac;...   what mDNS "finds"
 // ================================================================================
@@ -37,8 +38,11 @@ void kvSet(const char *k, const std::string &v) {
 WifiState wifiState() { if (wifi == WIFI_JOINING && ms() - joinAt > 600) wifi = good ? WIFI_UP : WIFI_FAILED; return wifi; }
 void wifiJoin(const std::string &s, const std::string &p) { wifi = WIFI_JOINING; joinAt = ms(); good = s != "Studio 5G" || p == "Blink-182!"; }
 void wifiScanStart() { scanAt = ms(); }
+bool wifiScanFailed() { return *env("SIM_SCAN_FAIL") != 0; }   // SIM_SCAN_FAIL=1: scans finish with no results and report failure
+
 bool wifiScanDone(std::vector<Ap> &o) {
   if (ms() - scanAt < 500) return false;
+  if (*env("SIM_SCAN_FAIL")) { o.clear(); return true; }
   Ap a[] = {{"Studio 5G", -48, true}, {"Shop floor", -63, true}, {"Guest", -71, false}, {"FBI Surveillance Van 7", -84, true}}; o.assign(a, a + 4); return true;
 }
 std::string localIp() { return wifi == WIFI_UP ? "127.0.0.1" : ""; }

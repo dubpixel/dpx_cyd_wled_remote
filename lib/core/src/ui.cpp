@@ -30,7 +30,7 @@ Ui::Ui(App &a) : app_(a), m_(a.model), scr_(SPLASH), back_(HOME), enteredAt_(0),
   touching_(false), moved_(false), swallow_(false), sx_(0), sy_(0), tx_(0), ty_(0), downAt_(0), lastTouch_(0), lastMove_(0), grab_(G_NONE),
   off_(0), vel_(0), rowH_(40), rows_(0), viewY_(0), viewH_(1), liveSeen_(0), animAt_(0), accent_(TEXT),
   slot_(0), hue_(0), sat_(0), val_(1), page_(0), keyUse_(KEY_PASS), keyPage_(0), shift_(false), keyDown_(-1),
-  scanning_(false), eggs_(0), vol_(3), sndSeen_(0), eggAt_(0), sndAt_(0), calStep_(0), calWait_(false), stateSeen_(0), assetSeen_(0), devSeen_(0), onlineSeen_(false), wifiSeen_(-1), asleep_(false) {
+  scanning_(false), scanFailed_(false), eggs_(0), vol_(3), sndSeen_(0), eggAt_(0), sndAt_(0), calStep_(0), calWait_(false), stateSeen_(0), assetSeen_(0), devSeen_(0), onlineSeen_(false), wifiSeen_(-1), asleep_(false) {
   memset(col_, 0, sizeof col_); memset(blur1_, 0, sizeof blur1_); memset(blur2_, 0, sizeof blur2_); memset(listPos_, 0, sizeof listPos_);
 }
 void Ui::begin() { enteredAt_ = lastTouch_ = plat::ms(); plat::flip(app_.set.flip); const std::string v = plat::kvGet("vol"); if (v.size() == 1 && v[0] >= '0' && v[0] <= '3') vol_ = v[0] - '0'; plat::soundVolume(vol_); invalidate(); }
@@ -195,7 +195,12 @@ void Ui::tick() {
     static uint32_t at = 0; if (now_ - at > 100) { at = now_; dirty_ = dirty_.unite(soundRect(sndSeen_)); }
   }
 
-  if (scr_ == WIFI && scanning_ && plat::wifiScanDone(aps_)) { scanning_ = false; invalidate(); }
+  if (scr_ == WIFI && scanning_ && plat::wifiScanDone(aps_)) {
+    scanning_ = false; scanFailed_ = plat::wifiScanFailed();
+    // Size the list again: it was sized at the top of this tick while scanning_ was still true, and
+    // setList() never repaints, so without this the glass kept the header only until the next touch (issue #1).
+    setList((int)aps_.size() + 1, 42, 44, 196); invalidate();
+  }
   if (scr_ == SPLASH && now_ - enteredAt_ > 1900) {
     const bool fresh = app_.current.empty();
     // No network saved: go straight to typing its name. Choosing from a list needs a scan, and the
@@ -366,7 +371,7 @@ void Ui::tap(int x, int y) {
     case SETTINGS: if (y < 44) { if (x < 160) go(LIGHTS); } else if (row >= 0) tapSettings(row); break;
     case SOUNDS: tapSounds(x, y); break;
     case WIFI:
-      if (y < 44) { if (x < 60 && !app_.ssid().empty()) go(SETTINGS); else if (x > 220 && !scanning_) { scanning_ = true; aps_.clear(); plat::wifiScanStart(); invalidate(); tick(); } }
+      if (y < 44) { if (x < 60 && !app_.ssid().empty()) go(SETTINGS); else if (x > 220 && !scanning_ && plat::wifiState() != plat::WIFI_UP) { scanning_ = true; scanFailed_ = false; aps_.clear(); plat::wifiScanStart(); invalidate(); tick(); } }
       else if (row >= 0 && row < (int)aps_.size()) { ssid_ = aps_[row].ssid; if (aps_[row].locked) openKeys(KEY_PASS, ""); else { app_.joinWifi(ssid_, ""); invalidate(); } }
       else if (row >= 0) openKeys(KEY_SSID, "");
       break;
@@ -729,7 +734,8 @@ void Ui::drawSounds(Gfx &g) {
 void Ui::drawWifi(Gfx &g) {
   header(g, "Choose your Wi-Fi", !app_.ssid().empty());
   if (scanning_) { empty(g, "Scanning", "This takes a few seconds"); return; }
-  g.text(FONT_S, 308, 14, "Scan", TEXT, RIGHT);
+  // Scanning while joined drops the live connection (and the scan itself fails), so don't offer it then.
+  if (plat::wifiState() != plat::WIFI_UP) g.text(FONT_S, 308, 14, "Scan", TEXT, RIGHT);
   g.setClip(Rect(0, viewY_, UI_W, viewH_));
   for (int r = 0; r < rows_; r++) {
     const int y = viewY_ + r * rowH_ - (int)off_; if (!g.visible(Rect(0, y, UI_W, rowH_))) continue;
@@ -743,6 +749,8 @@ void Ui::drawWifi(Gfx &g) {
     for (int i = 0; i < 4; i++) g.rect(286 + i * 6, y + 26 - i * 4, 4, 4 + i * 4, i < bars ? TEXT : FAINT);
   }
   g.noClip();
+  // A failed scan must not look like an empty room: say so, under the "type the name" row.
+  if (scanFailed_ && aps_.empty()) g.text(FONT_S, PAD, viewY_ + rowH_ + 10, "Scan failed. Tap Scan to try again.", DIM, LEFT, UI_W - 2 * PAD);
 }
 
 void Ui::drawKeys(Gfx &g) {

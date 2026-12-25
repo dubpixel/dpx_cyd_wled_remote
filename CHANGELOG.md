@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.4.4] - 2026-12-24
+
+### Fixed
+- Wi-Fi screen stayed blank after a scan finished until the next touch: the list was sized before
+  the result arrived and nothing repainted (issue #1). Regression test in `test_e2e/unit.cpp`.
+- A failed or timed-out scan no longer looks like an empty room: the screen says "Scan failed. Tap
+  Scan to try again." and keeps the "Type the network name" row (issue #1).
+
+### Changed
+- The Scan button is hidden while connected to Wi-Fi; scanning then fails and drops the light's
+  connection. New `plat::wifiScanFailed()`; the simulator honours `SIM_SCAN_FAIL=1`.
+- Louder sounds: key clicks use the current volume step's duty (never below 64 of 128), 6 ms normal
+  and 14 ms strong (was 4 and 12 ms at duty 24/60). The fart now reaches full DAC scale at the
+  loudest step. A volume saved earlier in NVS ("vol") still applies; raise it on the Sounds screen.
+
+---
+
 ## [0.4.3] - 2026-12-24
 
 ### Changed
