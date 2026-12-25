@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.5.1] - 2026-12-25
+
+### Changed
+- The Home screen's live light view repaints at most about 15 times a second, and skips repaints for colour drift of a few units, so a running effect no longer keeps `loop()` busy painting (issue #7).
+
+---
+
 ## [0.5.0] - 2026-12-25 (beta)
 
 ### Added
