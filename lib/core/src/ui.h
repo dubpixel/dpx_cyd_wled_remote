@@ -26,6 +26,7 @@ class Ui {
 
   explicit Ui(App &a);
   void begin();
+  uint32_t bandPaints() const { return bandPaints_; }   // Home band repaints so far (diagnostic, shown by `state`)
   void touch(bool down, int x, int y);             // feed every loop, screen coordinates
   void tick();
   bool nextStrip(Rect &r);                         // next piece of screen to repaint
@@ -55,7 +56,8 @@ class Ui {
   void railTo(int y);
 
   // live light
-  int16_t col_[160][3]; uint8_t blur1_[160][3], blur2_[160][3]; uint32_t liveSeen_, animAt_;
+  int16_t col_[160][3]; uint8_t blur1_[160][3], blur2_[160][3]; uint32_t liveSeen_, animAt_, bandAt_; int16_t shown_[160][3]; uint32_t bandPaints_;
+  bool bandDue(bool moving);
   Rgb accent_; bool stepLight(); bool refreshAccent();
   void wash(Gfx &g, int y, int h, int gain);
   void filament(Gfx &g, int y, int h);

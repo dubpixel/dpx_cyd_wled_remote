@@ -151,6 +151,15 @@ def matrix_lights(n):
     l, r, c = one(n, leds=256, matrix=(32, 8)); im = c.shot(); assert sum(1 for x in range(320) if im.getpixel((x, 60)) != im.getpixel((x, 59))) > 20, "no pixel grid drawn"; c.close(); r.close()
 
 @test
+def home_animation_rate(n):
+    """Issue #7: a running effect must not repaint the Home band every 33 ms, and the band must still settle on the right colour."""
+    l, r, c = one(n); r.call(l.change, {"on": True, "seg": {"fx": 9}}); time.sleep(2)
+    a = c.state()["band"]; time.sleep(5); b = c.state()["band"]; assert (b - a) / 5 <= 16, f"{(b - a) / 5:.1f} band repaints/s with an effect running"
+    r.call(l.change, {"seg": {"fx": 0}}); time.sleep(3); a = c.state()["band"]; time.sleep(2); assert c.state()["band"] == a, "band keeps repainting on a still colour"
+    px = c.shot().getpixel((160, 50)); assert px[0] > 100 and px[0] > px[2] * 2, f"orange light shows {px} (red/blue swapped?)"
+    c.close(); r.close()
+
+@test
 def nothing_stale_on_glass(n):
     """Dirty-rectangle painting must leave the panel identical to a full redraw."""
     l, r, c = one(n)
