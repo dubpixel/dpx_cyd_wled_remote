@@ -240,7 +240,7 @@ Don't forget to give the project a star! Thanks again!
 
 <!-- LICENSE -->
 ## License
-Distributed under the Unlicense. See `LICENSE.txt` for more information, and `THIRD_PARTY.md`
+Distributed under the MIT License. See `LICENSE.txt` for more information, and `THIRD_PARTY.md`
 for the font and the WLED test data, which keep their own licences.
 <!-- CONTACT -->
 ## Contact
