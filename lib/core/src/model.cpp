@@ -13,7 +13,7 @@ void Model::clear() {
   st.ps = st.pl = -1; haveState = false;
   effects.clear(); fxdata.clear(); palettes.clear(); presetNames.clear();
   fxOrder.clear(); presets.clear(); palStops.clear(); palKind.clear();
-  liveW = liveH = 0; liveSeq = 0; dirty_ = 0; preset_ = 0; lastEdit_ = 0;
+  liveW = liveH = 0; liveSeq = 0; dirty_ = 0; preset_ = 0; saveId_ = 0; saveName_.clear(); presetsKnown = false; lastEdit_ = 0;
   stateRev++; assetRev++;
 }
 
@@ -275,10 +275,30 @@ void Model::applyPreset(int id, uint32_t now) {
   memset(heldAt_, 0, sizeof heldAt_); dirty_ = 0; preset_ = id; st.ps = id; lastEdit_ = now; stateRev++;
 }
 
+bool Model::hasPreset(int id) const { for (size_t i = 0; i < presets.size(); i++) if (presets[i].id == id) return true; return false; }
+int Model::firstFreePreset() const {
+  // Never reuse a slot that holds anything: a free slot is one presets.json doesn't list (or lists as {}).
+  for (int id = 1; id <= 250; id++) if (!hasPreset(id)) return id;
+  return 0;
+}
+void Model::savePreset(int id, const char *name) { saveId_ = id; saveName_ = name; }
+std::string Model::takeSave() {
+  // psave with no "o" = "snapshot the live state"; ib/sb are the WLED UI's own defaults
+  // (include brightness, save segment bounds). WLED caps the name at 32 bytes.
+  std::string o = "{\"psave\":" + std::to_string(saveId_) + ",\"n\":\"";
+  for (size_t i = 0; i < saveName_.size() && i < 32; i++) {
+    const unsigned char ch = saveName_[i];
+    if (ch == '"' || ch == '\\') { o += '\\'; o += (char)ch; }
+    else if (ch < 0x20) o += ' ';
+    else o += (char)ch;
+  }
+  o += "\",\"ib\":true,\"sb\":true}"; saveId_ = 0; saveName_.clear(); return o;
+}
+
 std::string Model::takeCommand() {
   char b[96]; std::string o;
   if (preset_ > 0) { snprintf(b, sizeof b, "{\"ps\":%d}", preset_); preset_ = 0; return b; }
-  if (!dirty_ || !haveState) { dirty_ = 0; return ""; }
+  if (!dirty_ || !haveState) { dirty_ = 0; return saveId_ > 0 ? takeSave() : ""; }
   const uint32_t d = dirty_; dirty_ = 0;
   o = "{";
   #define ADD(...) do { snprintf(b, sizeof b, __VA_ARGS__); if (o[o.size() - 1] != '{') o += ','; o += b; } while (0)

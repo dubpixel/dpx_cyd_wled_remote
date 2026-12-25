@@ -62,6 +62,7 @@ class Model {
 
   State st; Info info;
   bool haveState;
+  bool presetsKnown;                               // presets.json has been read for this light (empty is a valid answer)
   StrTab effects, fxdata, palettes, presetNames;
   std::vector<uint8_t> fxOrder;                    // display order: Solid, then A-Z
   std::vector<Preset> presets;                     // parallel to presetNames, by name
@@ -101,15 +102,20 @@ class Model {
   void setNightlight(bool on, int minutes, uint32_t now);
   void cycleSegment(uint32_t now);                 // all -> 1st -> 2nd -> ... -> all
   void applyPreset(int id, uint32_t now);
+  // Save the light's current state as preset `id` (1..250) under `name`. Queued as its own
+  // {"psave":..} command, sent after any pending edits so they are part of what gets saved.
+  void savePreset(int id, const char *name);
+  int  firstFreePreset() const;                    // lowest unused slot 1..250, or 0 when all are taken
+  bool hasPreset(int id) const;
   bool held(Field f, uint32_t now) const { return heldAt_[f] && now - heldAt_[f] < HOLD_MS; }
 
   // Next command to send, or "" -- merges every edit since the last call.
   std::string takeCommand();
-  bool commandPending() const { return dirty_ || preset_ > 0; }
+  bool commandPending() const { return dirty_ || preset_ > 0 || saveId_ > 0; }
   uint32_t lastEdit() const { return lastEdit_; }
 
  private:
-  uint32_t heldAt_[F_COUNT]; uint32_t dirty_, lastEdit_; int preset_;
+  uint32_t heldAt_[F_COUNT]; uint32_t dirty_, lastEdit_; int preset_, saveId_; std::string saveName_;
   void edit(Field f, uint32_t now) { heldAt_[f] = now ? now : 1; dirty_ |= 1u << f; lastEdit_ = now; stateRev++; }
   template <class T> void eachSel(T fn) {
     bool any = false;
@@ -117,6 +123,7 @@ class Model {
     if (!any && st.nseg) fn(cur());
   }
   void commit(const State &n, uint32_t now);
+  std::string takeSave();
 };
 
 // Asset readers: feed them the HTTP body as it arrives.
