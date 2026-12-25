@@ -67,7 +67,7 @@ class Ui {
   void syncColor(); void pushColor(); void pickWheel(int x, int y);
 
   // keyboard
-  enum KeyUse { KEY_PASS, KEY_HOST, KEY_SSID } keyUse_; std::string text_, ssid_; int keyPage_; bool shift_; int keyDown_;
+  enum KeyUse { KEY_PASS, KEY_HOST, KEY_SSID, KEY_PRESET } keyUse_; std::string text_, ssid_; int keyPage_; bool shift_; int keyDown_;
   void openKeys(KeyUse u, const std::string &initial);
   int  keyAt(int x, int y) const; Rect keyRect(int k) const; int keyCode(int k) const; int keyCount() const;
   void keyPress(int code);
@@ -88,7 +88,7 @@ class Ui {
   void rail(Gfx &g, int x, const char *bubble);
   void empty(Gfx &g, const char *a, const char *b);
   void tapSettings(int row); std::string settingValue(int row) const;
-  void nextPreset(int dir); int paramCount() const; int paramAt(int i) const;
+  void nextPreset(int dir); void newPresetName(); int paramCount() const; int paramAt(int i) const;
   void wake(); void lightOutput();
   bool tabs() const { return scr_ >= HOME && scr_ <= PRESETS; }
 };
