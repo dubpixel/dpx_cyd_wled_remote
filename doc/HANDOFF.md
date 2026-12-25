@@ -10,7 +10,14 @@ entries as they get answered.
   WebSocket to a real light all work (7 real WLED lights found).
 - 0.4.2 fixed the first real-hardware bugs: the touch queue drain hung `loop()` on the first tap, and
   the automatic Wi-Fi scan left the screen stuck. 0.4.3 has taller keyboard keys (issue #2).
-- Still to check on the glass: sound, an hour idle, the new keyboard. See Open.
+- 0.4.4 repaints the Wi-Fi list when a scan finishes, reports a failed scan, hides Scan while joined
+  and has louder clicks. 0.4.5 makes Calibrate touch work with Flip screen on and ignores a bad
+  saved calibration at boot (issue #9).
+- 0.4.5 is on `main` (PRs #5, #6, #8, #10). The owner reports it has run for about a day with touch
+  and the keyboard fine. That report is the only evidence: the serial log of that run was not kept
+  (the log bridge was not running), and `/dev/cu.usbserial-10` has since carried other firmware.
+- Still to check on the glass: the louder sounds, the scan list after a scan while not joined, an hour
+  idle with `[ALIVE]` logged. See Open.
 
 ## The bench setup (2026-12-24)
 
@@ -54,7 +61,10 @@ writing a merged image from `tools/package.py` at 0x0 wipes them.
 2. **Four quadrants** (passes), first boot only: red, green, blue, yellow with clean edges. A band of
    static on the right or bottom means `cyd_ili9341`; a dark picture means a `_bl27` env.
    `shot` can't show either problem.
-3. **Touch** (works; the user wants a stylus; calibration not yet run): taps land where they should. If not, Settings > Calibrate touch.
+3. **Touch** (works since 0.4.5 per the owner; a stylus is on their list): taps land where they should. If not,
+   Settings > Calibrate touch (press each target, hold still about a second). `cal` on the console shows
+   the stored values, `cal reset` goes back to the defaults. A saved calibration that is inverted or
+   out of range is ignored at boot and logged as `[TOUCH] cal ... (default)`.
 4. **Wi-Fi** (passes): a fresh unit opens on the keyboard for the network name; Scan is on demand. The user types the password.
 5. **WLED** (finds lights, connects): live view, power and brightness both ways still to check.
 6. **Sound** (needs a speaker on `SPEAK`): tap Settings > Version three times quickly. Listen for
@@ -64,15 +74,18 @@ writing a merged image from `tools/package.py` at 0x0 wipes them.
 
 ## Open
 
-- Issue #1: Wi-Fi scan. Works when asked (5.8 s) but heard only one network, and once the glass stayed
-  blank after a scan finished while the firmware had the list. Unresolved: repaint bug or panel/power.
-- Issue #2: keyboard. Rows are taller (0.4.3). Cancel sits right under Shift and was hit by mistake,
-  which drops you to the Wi-Fi list; move it. Check touch calibration too.
+- Issue #1: Wi-Fi scan. Fixed in 0.4.4 (repaint, failed-scan message), not yet confirmed on the glass
+  because Scan is hidden while joined. Scan while joined fails here (returns -2) and drops the light.
+- Issue #2: keyboard. Taller rows shipped (0.4.3); the owner says it feels better. Still to do: move
+  Cancel away from Shift (it drops you to the Wi-Fi list), shrink the entry field further if wanted.
 - Issue #3: Wi-Fi setup from a phone (config AP + web page). DPX_CYD_TEMP `webui.cpp` already has a
   working softAP, captive DNS and `/api/wifi` flow to port.
 - Issue #4: audible interference on the speaker. The speaker tester was clean, so it is something this
-  app adds; top suspect is the Wi-Fi radio with modem sleep off.
-- Painting is slow on busy screens: 60-90 ms, once 399 ms (`[SLOW]` lines). No ticket yet.
+  app adds; top suspect is the Wi-Fi radio with modem sleep off. A loose USB cable was also seen once.
+- Issue #7: the Home live animation repaints every 33 ms while an effect runs; paint is 86-92 ms, so
+  `loop()` is mostly painting. Heap is not affected. Also check the red/blue order of the live view.
+- Issue #9: closed by 0.4.5 for the wizard rules; the flip theory behind it was never confirmed (the
+  saved calibration on the bench board was correctly ordered).
 - `[SLOW] loop N ms` and `[WIFI] scan ...` serial lines are the quickest way to see where time goes.
 
 - README tagline is a placeholder; the user will supply it. The Reflection section was left out

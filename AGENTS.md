@@ -94,6 +94,7 @@ tools/        cyd.py (drive a board or the sim), qemu_boot.py, package.py, bake_
 - **`displayTouch()` must reset `more` on entry.** The caller's `do { } while (more)` passes it back in; if it
   carries over, a queued press or release is never consumed and `loop()` spins forever. The simulator,
   QEMU and console taps bypass that queue, so only a real finger finds this.
+- **The calibration wizard runs unflipped.** It forces the picture unflipped while open and restores the Flip setting on every exit. A saved calibration is valid only if xmin<xmax and ymin<ymax (`touchcal.h`); anything else is ignored at boot.
 - **Upload at 460800.** 921600 fails on the CH340 ("Invalid head of packet"). See `doc/HANDOFF.md`.
 - `shot` re-renders from state. It cannot show a wrong display driver.
 
