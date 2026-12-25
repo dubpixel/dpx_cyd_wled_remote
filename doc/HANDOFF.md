@@ -103,3 +103,5 @@ Open: #3 config AP + web page, #4 speaker interference, #7 Home animation CPU, #
   on purpose for now.
 - The pin table says the SD card shares the display bus. That is unverified and may be wrong;
   check a schematic before using the slot.
+
+See `doc/REFERENCES.md` for similar projects (other WLED remotes, CYD controllers).
